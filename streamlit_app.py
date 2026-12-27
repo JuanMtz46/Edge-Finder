@@ -43,6 +43,7 @@ PROPS = {
     "NBA": {"Points": "player_points", "Rebounds": "player_rebounds", "Assists": "player_assists",
             "Threes": "player_threes", "Pts + reb + ast": "player_points_rebounds_assists"},
 }
+SCAN_SIZES = {"Next 2 games": 2, "Next 4 games": 4, "Next 8 games": 8, "All games": 16}
 # Ten books cost one request per load. An eleventh would double the cost.
 BOOKS = ["pinnacle", "draftkings", "fanduel", "betmgm", "betrivers",
          "hardrockbet", "bovada", "betonlineag", "lowvig", "novig"]
@@ -155,18 +156,18 @@ radial-gradient(circle,#ffffff 0 1px,transparent 2.2px) 7px 17px/59px 37px;-webk
 .ef-mid-col{text-align:center}
 .st-key-nav,.st-key-nav>[data-testid="stVerticalBlock"]{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:12px 10px!important;width:100%!important}
 .st-key-nav:has(>[data-testid="stVerticalBlock"]){display:block!important}
-.st-key-league,.st-key-league>[data-testid="stVerticalBlock"],.st-key-bet,.st-key-bet>[data-testid="stVerticalBlock"],.st-key-game,.st-key-game>[data-testid="stVerticalBlock"],.st-key-stat,.st-key-stat>[data-testid="stVerticalBlock"]{display:flex!important;flex-flow:row wrap!important;gap:8px!important;width:100%!important}
-.st-key-league:has(>[data-testid="stVerticalBlock"]),.st-key-bet:has(>[data-testid="stVerticalBlock"]),.st-key-game:has(>[data-testid="stVerticalBlock"]),.st-key-stat:has(>[data-testid="stVerticalBlock"]){display:block!important}
+.st-key-league,.st-key-league>[data-testid="stVerticalBlock"],.st-key-bet,.st-key-bet>[data-testid="stVerticalBlock"],.st-key-game,.st-key-game>[data-testid="stVerticalBlock"],.st-key-stat,.st-key-stat>[data-testid="stVerticalBlock"],.st-key-size,.st-key-size>[data-testid="stVerticalBlock"]{display:flex!important;flex-flow:row wrap!important;gap:8px!important;width:100%!important}
+.st-key-league:has(>[data-testid="stVerticalBlock"]),.st-key-bet:has(>[data-testid="stVerticalBlock"]),.st-key-game:has(>[data-testid="stVerticalBlock"]),.st-key-stat:has(>[data-testid="stVerticalBlock"]),.st-key-size:has(>[data-testid="stVerticalBlock"]){display:block!important}
 [class*="st-key-nav-"],[class*="st-key-nav-"] div,[class*="st-key-nav-"] button{width:100%!important;min-width:0!important}
-[class*="st-key-league-"],[class*="st-key-league-"] div,[class*="st-key-bet-"],[class*="st-key-bet-"] div,[class*="st-key-game-"],[class*="st-key-game-"] div,[class*="st-key-stat-"],[class*="st-key-stat-"] div{width:auto!important;flex:0 0 auto!important}
+[class*="st-key-league-"],[class*="st-key-league-"] div,[class*="st-key-bet-"],[class*="st-key-bet-"] div,[class*="st-key-game-"],[class*="st-key-game-"] div,[class*="st-key-stat-"],[class*="st-key-stat-"] div,[class*="st-key-size-"],[class*="st-key-size-"] div{width:auto!important;flex:0 0 auto!important}
 [class*="st-key-nav-"] button{min-height:86px;padding:8px 4px;border-radius:14px;background:#1c2933;border:1px solid #3a4d5a;box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 5px 0 #0a1117}
 .stApp [class*="st-key-nav-"] button p{word-spacing:100vw;text-align:center;font-size:14px;line-height:1.45;color:#eef2ee;overflow:hidden}
 .stApp [class*="st-key-nav-"] button p::first-line{font-size:33px;line-height:1.25}
-[class*="st-key-league-"] button,[class*="st-key-bet-"] button,[class*="st-key-game-"] button,[class*="st-key-stat-"] button{min-height:42px;padding:6px 15px;border-radius:999px;background:#1c2933;border:1px solid #3a4d5a}
-.stApp [class*="st-key-league-"] button p,.stApp [class*="st-key-bet-"] button p,.stApp [class*="st-key-game-"] button p,.stApp [class*="st-key-stat-"] button p{font-size:14px;color:#eef2ee;white-space:nowrap}
-.st-key-scan,.st-key-scan div,.st-key-scan button{width:100%!important}
-.st-key-scan button{min-height:52px;background:#35c977;border:0;border-radius:14px;box-shadow:0 5px 0 #1a7a45}
-.stApp .st-key-scan button p{color:#06210f;font-weight:700;font-size:17px}
+[class*="st-key-league-"] button,[class*="st-key-bet-"] button,[class*="st-key-game-"] button,[class*="st-key-stat-"] button,[class*="st-key-size-"] button{min-height:42px;padding:6px 15px;border-radius:999px;background:#1c2933;border:1px solid #3a4d5a}
+.stApp [class*="st-key-league-"] button p,.stApp [class*="st-key-bet-"] button p,.stApp [class*="st-key-game-"] button p,.stApp [class*="st-key-stat-"] button p,.stApp [class*="st-key-size-"] button p{font-size:14px;color:#eef2ee;white-space:nowrap}
+[class*="st-key-scan"],[class*="st-key-scan"] div,[class*="st-key-scan"] button{width:100%!important}
+[class*="st-key-scan"] button{min-height:52px;background:#35c977;border:0;border-radius:14px;box-shadow:0 5px 0 #1a7a45}
+.stApp [class*="st-key-scan"] button p{color:#06210f;font-weight:700;font-size:17px}
 .stApp .ef-edge.ef-check{background:#ffd23f;color:#241c00}
 .ef-warn{background:#413914}
 .ef-icon{flex:none;width:38px;font-size:28px;line-height:1;text-align:center}
@@ -400,13 +401,24 @@ def saved_props():
     return {}
 
 
-def load_props(sport_key, event_id, stat_key, api_key):
+def load_props(league, event_id, stat_keys, api_key):
+    """Fetch one game's props. Each stat that has prices costs one request."""
+    sport_key = next(x[league] for x in SPORTS.values() if league in x)
     event, left = ask(f"{sport_key}/events/{event_id}/odds", apiKey=api_key,
-                      bookmakers=",".join(BOOKS), markets=stat_key, oddsFormat="american")
+                      bookmakers=",".join(BOOKS), markets=",".join(stat_keys), oddsFormat="american")
     saved, now = saved_props(), datetime.now(timezone.utc)
     for key in [k for k, v in saved.items() if now - v["time"] > timedelta(hours=1)]:
         saved.pop(key, None)
-    saved[event_id, stat_key] = {"event": event, "left": left, "time": now}
+    for stat_key in stat_keys:
+        saved[event_id, stat_key] = {"event": event, "left": left, "time": now, "league": league}
+
+
+def fresh_props(event_id, stat_key):
+    """Saved props from the last 30 minutes, or None."""
+    have = saved_props().get((event_id, stat_key))
+    if have and datetime.now(timezone.utc) - have["time"] <= timedelta(minutes=30):
+        return have
+    return None
 
 
 @st.cache_data(ttl=3600, show_spinner="Getting odds...")
@@ -662,9 +674,11 @@ def pick_order(pick):
 def pick_row(pick, market_key, home=False):
     bet, game, sport, qb_news = pick
     note = ""
-    if home or bet["side"] in ("Over", "Under", "Draw"):
+    if home or bet.get("stat") or bet["side"] in ("Over", "Under", "Draw"):
         word = "vs" if sport == "UFC" else "at"
         note = f'{safe(game["away_team"])} {word} {safe(game["home_team"])}<br>'
+    if bet.get("stat"):
+        note = safe(bet["stat"]) + ", " + note
     if home:
         note += f"{start_time(game).astimezone(MY_TIME):%a %b %d, %I:%M %p}, "
         mark = f'<div class="ef-icon" role="img" aria-label="{sport}">{ICONS[sport]}</div>'
@@ -777,6 +791,98 @@ def short_name(game):
     return f"{codes[0]} at {codes[1]}"
 
 
+def prop_picks(entries):
+    """Every flagged prop in these saved (stat key, entry) pairs."""
+    try:
+        hurt_qbs = get_hurt_qbs()
+    except Exception:  # never let the injury feed take the props down
+        hurt_qbs = {}
+    picks = []
+    for stat_key, entry in entries:
+        league, game = entry["league"], entry["event"]
+        if start_time(game) <= datetime.now(timezone.utc):
+            continue
+        sport = next(name for name, x in SPORTS.items() if league in x)
+        stat = next(name for name, key in PROPS[league].items() if key == stat_key)
+        qb_news = league == "NFL" and any(
+            hurt_qbs.get(t) for t in (game["away_team"], game["home_team"]))
+        for player, offers in read_props(game, stat_key).items():
+            for bet in rate_prop(offers):
+                if is_flagged(bet):
+                    named = {**bet, "side": f"{player} {bet['side'].lower()}", "stat": stat}
+                    picks.append((named, game, sport, qb_news))
+    return sorted(picks, key=pick_order)
+
+
+def show_top_props(leagues):
+    """The best props from everything scanned in the last 30 minutes. Costs nothing."""
+    entries = [(stat_key, entry) for (event_id, stat_key), entry in list(saved_props().items())
+               if entry["league"] in leagues and fresh_props(event_id, stat_key)]
+    if not entries:
+        return False
+    picks = prop_picks(entries)
+    solid = [p for p in picks if not warning_for(p[0])]
+    shaky = [p for p in picks if warning_for(p[0])]
+    games = len({entry["event"]["id"] for _, entry in entries})
+    board("Top player props", f"{len(solid)} found",
+          "".join(pick_row(p, "totals", home=True) for p in solid[:10])
+          or '<div class="ef-pick">No good prop prices right now. Passing is fine.</div>')
+    if shaky:
+        board("Props to double-check", f"{len(shaky)} found",
+              "".join(pick_row(p, "totals", home=True) for p in shaky[:5]))
+    oldest = min(entry["time"] for _, entry in entries)
+    newest = max((entry for _, entry in entries), key=lambda e: e["time"])
+    st.caption(f"From {games} {'game' if games == 1 else 'games'} scanned since "
+               f"{oldest.astimezone(MY_TIME):%I:%M %p} Central. "
+               f"API requests left: {newest['left'] or 'unknown'}. "
+               "Make sure the player is playing, and check the live price, before betting.")
+    return True
+
+
+def requests_left():
+    """The latest count we've seen, or None if we haven't seen one."""
+    seen = [e for e in saved_props().values() if str(e["left"] or "").isdigit()]
+    return int(max(seen, key=lambda e: e["time"])["left"]) if seen else None
+
+
+def scan_props(league, todo, api_key):
+    """Fetch props for several games, and say so if any couldn't load."""
+    missed = 0
+    for event_id, stat_keys in todo:
+        try:
+            load_props(league, event_id, stat_keys, api_key)
+        except OSError as error:
+            if getattr(error, "code", 0) in (401, 429):
+                explain(error)
+                return
+            missed += 1
+    if missed:
+        st.warning(f"Couldn't load props for {missed} of {len(todo)} games.")
+
+
+def show_prop_scan(league, coming, api_key):
+    """One tap to check every stat in the next few games."""
+    size = st.session_state.get(f"size {league}", "Next 2 games")
+    draw(f"<style>{light_up('size', SCAN_SIZES, size)}</style>"
+         '<div class="ef ef-big" style="font-size:24px">Find the top props</div>')
+    choose("size", SCAN_SIZES, f"size {league}")
+    todo = []
+    for game in coming[:SCAN_SIZES[size]]:
+        need = [key for key in PROPS[league].values() if not fresh_props(game["id"], key)]
+        if need:
+            todo.append((game["id"], need))
+    cost, left = sum(len(need) for _, need in todo), requests_left()
+    if not todo:
+        st.caption("These games are already scanned. You can scan them again after 30 minutes.")
+    elif left is not None and cost > left:
+        st.warning(f"That scan could use {cost} requests and you have {left} left. Pick fewer games.")
+    else:
+        if st.button(f"Scan props (up to {cost} requests)", key="scanall"):
+            with st.spinner("Checking every stat..."):
+                scan_props(league, todo, api_key)
+    show_top_props([league])
+
+
 def show_props(sport, league, api_key):
     sport_key, now = SPORTS[sport][league], datetime.now(timezone.utc)
     try:
@@ -796,6 +902,8 @@ def show_props(sport, league, api_key):
     picked = picked if picked in games else names[0]
     stat = st.session_state.get(f"stat {league}", next(iter(stats)))
     game, stat_key = games[picked], stats[stat]
+    show_prop_scan(league, coming, api_key)
+    draw('<div class="ef ef-big" style="font-size:24px">Or look up one game</div>')
     draw(f"<style>{light_up('game', names, picked)}{light_up('stat', stats, stat)}</style>"
          f'<div class="ef ef-dim">Pick a game</div>')
     choose("game", names, f"game {league}")
@@ -803,13 +911,12 @@ def show_props(sport, league, api_key):
     choose("stat", stats, f"stat {league}")
 
     when = f"{start_time(game).astimezone(MY_TIME):%a %b %d, %I:%M %p} Central"
-    have = saved_props().get((game["id"], stat_key))
-    if not have or now - have["time"] > timedelta(minutes=30):
-        have = None
+    have = fresh_props(game["id"], stat_key)
+    if not have:
         if st.button(f"Get {stat.lower()} for {picked}", key="scan"):
             try:
                 with st.spinner("Getting props..."):
-                    load_props(sport_key, game["id"], stat_key, api_key)
+                    load_props(league, game["id"], [stat_key], api_key)
                 have = saved_props()[game["id"], stat_key]
             except OSError as error:
                 if getattr(error, "code", 0) in (404, 422):
@@ -827,8 +934,7 @@ def show_props(sport, league, api_key):
     if not players:
         st.info(f"No books have {stat.lower()} up for this game yet. Try closer to game time.")
         return
-    picks = sorted(((({**b, "side": f"{name} {b['side'].lower()}"}, game, sport, False))
-                    for name, bets in players.items() for b in bets if is_flagged(b)), key=pick_order)
+    picks = prop_picks([(stat_key, have)])
     board(f"Best {stat.lower()} props", f"{len(picks)} flagged" if picks else "",
           "".join(pick_row(p, "totals") for p in picks[:5])
           or '<div class="ef-pick">No good prices right now. Passing is fine.</div>')
@@ -873,6 +979,9 @@ def main():
     choose("nav", pages, "sport")
     if sport == "Home":
         show_home(api_key)
+        if not show_top_props(list(PROPS)):
+            board("Top player props", "", '<div class="ef-pick">Open Football or Basketball, tap '
+                  'Player props, and scan. The best ones will show here too.</div>')
         return
     if len(leagues) > 1:
         choose("league", leagues, f"league {sport}")
