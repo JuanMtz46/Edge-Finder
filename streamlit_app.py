@@ -11,6 +11,7 @@ The API key does NOT go in this file. It goes in the Streamlit app's
 Secrets box, on one line:  ODDS_API_KEY = "your key"
 """
 
+import html
 import json
 import urllib.error
 import urllib.parse
@@ -32,6 +33,56 @@ MIN_EDGE = 0.02        # flag a price when it beats fair value by 2% or more
 INJURY_URL = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/injuries"
 MY_TIME = ZoneInfo("America/Chicago")
 
+
+CHANCE_NAMES = {"h2h": "Win chance", "spreads": "Chance to cover", "totals": "Over or under"}
+AWAY_COLOR, HOME_COLOR = "#2f6fb5", "#b5532f"  # used when a team isn't listed below
+TEAM_COLORS = {
+    "Arizona Cardinals": "#b0063a", "Atlanta Falcons": "#c8102e", "Baltimore Ravens": "#4b2fa0",
+    "Buffalo Bills": "#1458b8", "Carolina Panthers": "#0085ca", "Chicago Bears": "#c83803",
+    "Cincinnati Bengals": "#fb4f14", "Cleveland Browns": "#e0480a", "Dallas Cowboys": "#2a5aa8",
+    "Denver Broncos": "#fb4f14", "Detroit Lions": "#0076b6", "Green Bay Packers": "#d9a400",
+    "Houston Texans": "#a71930", "Indianapolis Colts": "#1b5fae", "Jacksonville Jaguars": "#008298",
+    "Kansas City Chiefs": "#e31837", "Las Vegas Raiders": "#8c9499", "Los Angeles Chargers": "#0080c6",
+    "Los Angeles Rams": "#1f4fc4", "Miami Dolphins": "#008e97", "Minnesota Vikings": "#6a35a8",
+    "New England Patriots": "#c60c30", "New Orleans Saints": "#b39a62", "New York Giants": "#2546b0",
+    "New York Jets": "#1f8a5c", "Philadelphia Eagles": "#0a7480", "Pittsburgh Steelers": "#e0a100",
+    "San Francisco 49ers": "#c01010", "Seattle Seahawks": "#5a9e1c", "Tampa Bay Buccaneers": "#d50a0a",
+    "Tennessee Titans": "#4b92db", "Washington Commanders": "#8a2020",
+}
+
+STYLE = """<style>
+.stApp,[data-testid="stAppViewContainer"]{background:#111a22}
+[data-testid="stHeader"]{background:transparent}
+.stApp p,.stApp label,.stApp h1,.stApp span{color:#eef2ee}
+.block-container{padding:3.5rem 1rem 4rem;max-width:560px}
+.ef,.ef *{box-sizing:border-box}
+.ef{color:#eef2ee;font-family:"Avenir Next",-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.4}
+.ef-big{font-family:"Avenir Next Condensed","Roboto Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1.1}
+.ef-title{font-size:32px}
+.ef-dim{color:#a9b7bf;font-size:13px}
+.ef-board{background:#1c2933;border-radius:14px;padding:14px 16px}
+.ef-pick{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid #31424e}
+.ef-pick .ef-big{font-size:20px}
+.stApp .ef-edge{background:#35c977;color:#06210f;font-weight:700;border-radius:8px;padding:4px 9px;white-space:nowrap}
+.ef-game{background:#1c2933;border-radius:14px;padding:16px;overflow:hidden}
+.ef-teams{display:flex;justify-content:space-between;gap:14px;margin-top:6px}
+.ef-teams>div{flex:1 1 0;min-width:0}
+.ef-teams .ef-big{font-size:21px}
+.ef-pct{font-size:40px!important;margin-top:4px}
+.ef-r{text-align:right}
+.ef-stage{perspective:520px;height:138px;margin:2px 0 8px}
+.ef-field{position:relative;height:150px;margin:-22px 6px 0;transform:rotateX(56deg);transform-style:preserve-3d}
+.ef-turf{position:absolute;inset:0;display:flex;border:3px solid #eef2ee;overflow:hidden}
+.ef-lines{position:absolute;inset:3px;background:repeating-linear-gradient(90deg,transparent 0,transparent calc(10% - 2px),rgba(255,255,255,.5) calc(10% - 2px),rgba(255,255,255,.5) 10%)}
+.ef-first{position:absolute;top:0;bottom:0;width:7px;margin-left:-3px;background:#ffd23f}
+.ef-front{position:absolute;left:0;right:0;top:100%;height:20px;display:flex;transform-origin:top;transform:rotateX(-90deg)}
+.ef-bet{padding:11px 12px;margin-top:8px;border-radius:10px;background:#263641}
+.ef-good{background:#17452f}
+.ef-row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.ef-row .ef-big{font-size:19px}
+.ef-price{font-size:24px!important;white-space:nowrap}
+.ef-qb{background:#ffd23f;color:#241c00;border-radius:10px;padding:10px 12px;margin-top:10px;font-size:14px}
+</style>"""
 
 # ---------- the math ----------
 
@@ -174,47 +225,124 @@ def show_point(point, market_key):
     return f" {point:g}" if market_key == "totals" else f" {point:+g}"
 
 
-def show_qb_news(game, hurt_qbs):
+def draw(markup):
+    st.markdown(markup, unsafe_allow_html=True)
+
+
+def safe(text):
+    return html.escape(str(text))
+
+
+def bet_name(bet, market_key):
+    return safe(bet["side"] + show_point(bet["point"], market_key))
+
+
+def qb_box(game, hurt_qbs):
     news = []
     for team in (game["away_team"], game["home_team"]):
         for name, status, updated in hurt_qbs.get(team, []):
             when = f", updated {updated.astimezone(MY_TIME):%b %d}" if updated else ""
-            news.append(f"{name}, {team}: **{status}**{when}")
-    if news:
-        st.warning("QB watch: " + "; ".join(news) + ". Check if he's the starter. "
-                   "A green price here may just be old, from before the news.")
+            news.append(f"{safe(name)}, {safe(team)}: <b>{safe(status)}</b>{when}")
+    if not news:
+        return ""
+    return ('<div class="ef-qb"><b>QB watch</b><br>' + "<br>".join(news)
+            + "<br>Check if he's the starter. A green price here may just be old, "
+              "from before the news.</div>")
+
+
+def field(game, bets, market_key):
+    """A tilted football field. Each side owns as much turf as its fair chance."""
+    left = next((b for b in bets if b["side"] in (game["away_team"], "Over")), None)
+    right = next((b for b in bets if b["side"] in (game["home_team"], "Under")), None)
+    if left and left["fair"] is not None:
+        share = left["fair"]
+    elif right and right["fair"] is not None:
+        share = 1 - right["fair"]
+    else:
+        return ""
+    if market_key == "totals":
+        names, colors = ("Over", "Under"), (AWAY_COLOR, HOME_COLOR)
+    else:
+        names = (game["away_team"], game["home_team"])
+        colors = (TEAM_COLORS.get(names[0], AWAY_COLOR), TEAM_COLORS.get(names[1], HOME_COLOR))
+    left_pct = round(share * 100)
+    halves = (f'<div style="width:{share:.1%};background:{colors[0]}"></div>'
+              f'<div style="flex:1;background:{colors[1]}"></div>')
+    dark = halves.replace('"></div>', ';filter:brightness(.55)"></div>')
+    label = f"{names[0]} {left_pct}%, {names[1]} {100 - left_pct}%"
+    return (
+        f'<div class="ef-dim" style="margin-top:10px">{CHANCE_NAMES[market_key]}</div>'
+        f'<div class="ef-teams"><div class="ef-big ef-pct">{left_pct}%</div>'
+        f'<div class="ef-big ef-pct ef-r">{100 - left_pct}%</div></div>'
+        f'<div class="ef-stage" role="img" aria-label="{safe(label)}"><div class="ef-field">'
+        f'<div class="ef-turf">{halves}</div><div class="ef-lines"></div>'
+        f'<div class="ef-first" style="left:{share:.1%}"></div>'
+        f'<div class="ef-front">{dark}</div></div></div>')
+
+
+def bet_row(bet, market_key):
+    needs = 1 / decimal_odds(bet["price"])
+    if bet["fair"] is None:
+        detail = "Not rated"
+        if bet["sharp"]:
+            detail += (f", {safe(bet['sharp']['book'])} is at"
+                       f"{show_point(bet['sharp']['point'], market_key)}")
+    else:
+        detail = (f"Needs {needs:.1%} to break even. "
+                  f"Fair chance {bet['fair']:.1%} by {safe(bet['sharp']['book'])}")
+    better = ""
+    if bet["better"]:
+        top = bet["better"]
+        better = (f'<div class="ef-dim">Better number, not rated:'
+                  f'{show_point(top["point"], market_key)} ({top["price"]:+}) '
+                  f'at {safe(top["book"])}</div>')
+    good = is_flagged(bet)
+    badge = f'<span class="ef-edge">{bet["edge"]:+.1%} edge</span>' if good else ""
+    return (
+        f'<div class="ef-bet{" ef-good" if good else ""}">'
+        f'<div class="ef-row"><div class="ef-big">{bet_name(bet, market_key)}</div>'
+        f'<div class="ef-big ef-price">{bet["price"]:+}</div></div>'
+        f'<div class="ef-row"><div>{safe(bet["book"])}</div>{badge}</div>'
+        f'<div class="ef-dim">{detail}</div>{better}</div>')
 
 
 def show_game(game, bets, market_key, hurt_qbs):
-    with st.container(border=True):
-        st.markdown(f"**{game['away_team']} at {game['home_team']}**")
-        st.caption(f"{start_time(game).astimezone(MY_TIME):%a %b %d, %I:%M %p} Central")
-        show_qb_news(game, hurt_qbs)
-        if not bets:
-            st.write("No odds posted yet.")
-        for bet in bets:
-            line = (f"{bet['side']}{show_point(bet['point'], market_key)}: "
-                    f"**{bet['price']:+}** at {bet['book']}")
-            if bet["fair"] is None:
-                line += ", not rated"
-                if bet["sharp"]:
-                    line += (f" ({bet['sharp']['book']} is at"
-                             f"{show_point(bet['sharp']['point'], market_key)})")
-            else:
-                line += f", fair chance {bet['fair']:.0%} by {bet['sharp']['book']}"
-            if is_flagged(bet):
-                st.success(f"{line}, edge {bet['edge']:+.1%}")
-            else:
-                st.markdown(line)
-            if bet["better"]:
-                top = bet["better"]
-                st.caption(f"Better number, not rated:{show_point(top['point'], market_key)} "
-                           f"({top['price']:+}) at {top['book']}")
+    when = f"{start_time(game).astimezone(MY_TIME):%a %b %d, %I:%M %p} Central"
+    rows = "".join(bet_row(b, market_key) for b in bets)
+    draw('<div class="ef ef-game">'
+         f'<div class="ef-dim">{when}</div>'
+         f'<div class="ef-teams"><div class="ef-big">{safe(game["away_team"])}</div>'
+         f'<div class="ef-big ef-r">{safe(game["home_team"])}</div></div>'
+         + field(game, bets, market_key)
+         + (rows or '<div class="ef-bet">No odds posted yet.</div>')
+         + qb_box(game, hurt_qbs) + "</div>")
+
+
+def show_board(rated, market_key):
+    """The three best flagged prices, biggest edge first."""
+    picks = [(b, qbs and any(qbs.get(t) for t in (g["away_team"], g["home_team"])), g)
+             for g, bets, qbs in rated for b in bets if is_flagged(b)]
+    picks.sort(key=lambda p: -p[0]["edge"])
+    rows = ""
+    for bet, qb_news, game in picks[:3]:
+        note = f'{safe(game["away_team"])} at {safe(game["home_team"])}, ' if market_key == "totals" else ""
+        rows += (
+            f'<div class="ef-pick"><div><div class="ef-big">{bet_name(bet, market_key)} '
+            f'{bet["price"]:+}</div><div class="ef-dim">{note}{safe(bet["book"])}'
+            f'{", QB on injury report" if qb_news else ""}</div></div>'
+            f'<span class="ef-edge">{bet["edge"]:+.1%}</span></div>')
+    if not rows:
+        rows = '<div class="ef-pick">No good prices right now. Passing is fine.</div>'
+    count = f"{len(picks)} flagged" if picks else ""
+    draw('<div class="ef ef-board"><div class="ef-row" style="padding-bottom:10px">'
+         f'<div class="ef-big" style="font-size:22px">Best prices right now</div>'
+         f'<div class="ef-dim">{count}</div></div>{rows}</div>')
 
 
 def main():
     st.set_page_config(page_title="Football edge finder", page_icon="🏈")
-    st.title("Football edge finder")
+    draw(STYLE)
+    draw('<div class="ef ef-big ef-title">Football edge finder</div>')
 
     try:
         api_key = str(st.secrets["ODDS_API_KEY"]).strip()
@@ -253,13 +381,17 @@ def main():
     shown = 0
     with_pinnacle = sum(any(b["key"] == "pinnacle" and b["markets"]
                             for b in g.get("bookmakers", [])) for g in upcoming)
+    rated = []
     for game in upcoming:
-        bets = rate_game(game, market_key)
-        if only_edges and not any(is_flagged(b) for b in bets):
-            continue
         # This week's injury report only speaks to this week's games.
         this_week = start_time(game) - now < timedelta(days=7)
-        show_game(game, bets, market_key, hurt_qbs if this_week else {})
+        rated.append((game, rate_game(game, market_key), hurt_qbs if this_week else {}))
+    if rated:
+        show_board(rated, market_key)
+    for game, bets, qbs in rated:
+        if only_edges and not any(is_flagged(b) for b in bets):
+            continue
+        show_game(game, bets, market_key, qbs)
         shown += 1
     if not shown:
         st.info("Nothing flagged right now. Passing is fine." if only_edges and upcoming
