@@ -35,12 +35,22 @@ SPORTS = {
     "Hockey": {"NHL": "icehockey_nhl"},
 }
 BETS = {"Moneyline": "h2h", "Spread": "spreads", "Total": "totals"}
+# Player props cost one request per game per stat.
+PROPS = {
+    "NFL": {"Passing yards": "player_pass_yds", "Passing TDs": "player_pass_tds",
+            "Rushing yards": "player_rush_yds", "Receiving yards": "player_reception_yds",
+            "Receptions": "player_receptions"},
+    "NBA": {"Points": "player_points", "Rebounds": "player_rebounds", "Assists": "player_assists",
+            "Threes": "player_threes", "Pts + reb + ast": "player_points_rebounds_assists"},
+}
 # Ten books cost one request per load. An eleventh would double the cost.
 BOOKS = ["pinnacle", "draftkings", "fanduel", "betmgm", "betrivers",
          "hardrockbet", "bovada", "betonlineag", "lowvig", "novig"]
 # The book that sets the fair number: the first of these with a price on the game.
 SHARP_BOOKS = ["pinnacle", "lowvig", "betonlineag"]
 MIN_EDGE = 0.02        # flag a price when it beats fair value by 2% or more
+PROP_EDGE = 0.03       # props need a bit more, since the fair number is rougher
+PROP_BOOKS = 3         # other books needed when Pinnacle has no price on a prop
 BIG_EDGE = 0.08        # this big usually means an old price, so say to check it
 LONG_SHOT = 0.20       # under this chance, a tiny gap makes the edge look huge
 ICONS = {"Home": "🏠", "Football": "🏈", "Basketball": "🏀", "UFC": "🥊", "Soccer": "⚽", "Hockey": "🏒"}
@@ -145,15 +155,15 @@ radial-gradient(circle,#ffffff 0 1px,transparent 2.2px) 7px 17px/59px 37px;-webk
 .ef-mid-col{text-align:center}
 .st-key-nav,.st-key-nav>[data-testid="stVerticalBlock"]{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:12px 10px!important;width:100%!important}
 .st-key-nav:has(>[data-testid="stVerticalBlock"]){display:block!important}
-.st-key-league,.st-key-bet,.st-key-league>[data-testid="stVerticalBlock"],.st-key-bet>[data-testid="stVerticalBlock"]{display:flex!important;flex-flow:row wrap!important;gap:8px!important;width:100%!important}
-.st-key-league:has(>[data-testid="stVerticalBlock"]),.st-key-bet:has(>[data-testid="stVerticalBlock"]){display:block!important}
+.st-key-league,.st-key-league>[data-testid="stVerticalBlock"],.st-key-bet,.st-key-bet>[data-testid="stVerticalBlock"],.st-key-game,.st-key-game>[data-testid="stVerticalBlock"],.st-key-stat,.st-key-stat>[data-testid="stVerticalBlock"]{display:flex!important;flex-flow:row wrap!important;gap:8px!important;width:100%!important}
+.st-key-league:has(>[data-testid="stVerticalBlock"]),.st-key-bet:has(>[data-testid="stVerticalBlock"]),.st-key-game:has(>[data-testid="stVerticalBlock"]),.st-key-stat:has(>[data-testid="stVerticalBlock"]){display:block!important}
 [class*="st-key-nav-"],[class*="st-key-nav-"] div,[class*="st-key-nav-"] button{width:100%!important;min-width:0!important}
-[class*="st-key-league-"],[class*="st-key-bet-"],[class*="st-key-league-"] div,[class*="st-key-bet-"] div{width:auto!important;flex:0 0 auto!important}
+[class*="st-key-league-"],[class*="st-key-league-"] div,[class*="st-key-bet-"],[class*="st-key-bet-"] div,[class*="st-key-game-"],[class*="st-key-game-"] div,[class*="st-key-stat-"],[class*="st-key-stat-"] div{width:auto!important;flex:0 0 auto!important}
 [class*="st-key-nav-"] button{min-height:86px;padding:8px 4px;border-radius:14px;background:#1c2933;border:1px solid #3a4d5a;box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 5px 0 #0a1117}
 .stApp [class*="st-key-nav-"] button p{word-spacing:100vw;text-align:center;font-size:14px;line-height:1.45;color:#eef2ee;overflow:hidden}
 .stApp [class*="st-key-nav-"] button p::first-line{font-size:33px;line-height:1.25}
-[class*="st-key-league-"] button,[class*="st-key-bet-"] button{min-height:42px;padding:6px 15px;border-radius:999px;background:#1c2933;border:1px solid #3a4d5a}
-.stApp [class*="st-key-league-"] button p,.stApp [class*="st-key-bet-"] button p{font-size:14px;color:#eef2ee;white-space:nowrap}
+[class*="st-key-league-"] button,[class*="st-key-bet-"] button,[class*="st-key-game-"] button,[class*="st-key-stat-"] button{min-height:42px;padding:6px 15px;border-radius:999px;background:#1c2933;border:1px solid #3a4d5a}
+.stApp [class*="st-key-league-"] button p,.stApp [class*="st-key-bet-"] button p,.stApp [class*="st-key-game-"] button p,.stApp [class*="st-key-stat-"] button p{font-size:14px;color:#eef2ee;white-space:nowrap}
 .st-key-scan,.st-key-scan div,.st-key-scan button{width:100%!important}
 .st-key-scan button{min-height:52px;background:#35c977;border:0;border-radius:14px;box-shadow:0 5px 0 #1a7a45}
 .stApp .st-key-scan button p{color:#06210f;font-weight:700;font-size:17px}
@@ -270,7 +280,7 @@ def find_sharp(offers):
 
 
 def is_flagged(bet):
-    return bet["edge"] is not None and bet["edge"] >= MIN_EDGE
+    return bet["edge"] is not None and bet["edge"] >= bet.get("floor", MIN_EDGE)
 
 
 def warning_for(bet):
@@ -317,7 +327,87 @@ def rate_game(game, market_key, sport):
     return bets
 
 
+def read_props(event, stat_key):
+    """{player: [offers]}: each book's Over and Under price at its number."""
+    players = {}
+    for book in event.get("bookmakers", []):
+        for market in book["markets"]:
+            if market["key"] != stat_key:
+                continue
+            pairs = {}
+            for o in market["outcomes"]:
+                if o["name"] in ("Over", "Under") and o.get("description") and o.get("point") is not None:
+                    pairs.setdefault((o["description"], o["point"]), {})[o["name"]] = o["price"]
+            for (player, point), prices in pairs.items():
+                if len(prices) == 2:  # both sides are needed to remove the book's cut
+                    players.setdefault(player, []).append(
+                        {"key": book["key"], "book": book["title"], "point": point, **prices})
+    return players
+
+
+def rate_prop(offers):
+    """The best Over and the best Under for one player."""
+    pinnacle = next((o for o in offers if o["key"] == "pinnacle"), None)
+    offers = [o for o in offers if o["key"] != "pinnacle"]
+    if not offers:
+        return []
+    points = [o["point"] for o in offers]
+    point = Counter(points).most_common(1)[0][0]
+    if pinnacle and pinnacle["point"] in points:
+        point = pinnacle["point"]
+    same = [o for o in offers if o["point"] == point]
+    bets = []
+    for side, other, good in (("Over", "Under", -1), ("Under", "Over", 1)):
+        best = max(same, key=lambda o: o[side])
+        # Judge the best price against the other books, never against itself.
+        judges = [o for o in same if o["key"] != best["key"]]
+        fair = edge = sharp = None
+        if pinnacle and pinnacle["point"] == point:
+            judges, sharp = [pinnacle], {"book": "Pinnacle", "point": point}
+        elif len(judges) >= PROP_BOOKS:
+            sharp = {"book": f"the average of {len(judges)} other books", "point": point}
+        if sharp:
+            fair = sum(fair_chance(o[side], [o[other]]) for o in judges) / len(judges)
+            edge = fair * decimal_odds(best[side]) - 1
+        top = max(offers, key=lambda o: (good * o["point"], o[side]))
+        better = None
+        if good * top["point"] > good * point:
+            better = {"point": top["point"], "price": top[side], "book": top["book"]}
+        bets.append({"side": side, "point": point, "price": best[side], "book": best["book"],
+                     "fair": fair, "edge": edge, "sharp": sharp, "better": better,
+                     "floor": PROP_EDGE})
+    return bets
+
+
 # ---------- getting the odds ----------
+
+def ask(path, **settings):
+    """One call to the odds service: the answer and how many requests are left."""
+    url = f"https://api.the-odds-api.com/v4/sports/{path}?{urllib.parse.urlencode(settings)}"
+    with urllib.request.urlopen(url, timeout=20) as response:
+        return json.load(response), response.headers.get("x-requests-remaining")
+
+
+@st.cache_data(ttl=3600, show_spinner="Getting games...")
+def get_schedule(sport_key, _api_key):
+    """The list of games. The odds service doesn't charge for this one."""
+    return ask(f"{sport_key}/events", apiKey=_api_key)[0]
+
+
+@st.cache_resource
+def saved_props():
+    """Props already paid for, so looking at them again is free."""
+    return {}
+
+
+def load_props(sport_key, event_id, stat_key, api_key):
+    event, left = ask(f"{sport_key}/events/{event_id}/odds", apiKey=api_key,
+                      bookmakers=",".join(BOOKS), markets=stat_key, oddsFormat="american")
+    saved, now = saved_props(), datetime.now(timezone.utc)
+    for key in [k for k, v in saved.items() if now - v["time"] > timedelta(hours=1)]:
+        saved.pop(key, None)
+    saved[event_id, stat_key] = {"event": event, "left": left, "time": now}
+
 
 @st.cache_data(ttl=3600, show_spinner="Getting odds...")
 def get_games(sport_key, market_key, _api_key):
@@ -377,6 +467,17 @@ def show_point(point, market_key):
     if point is None:
         return ""
     return f" {point:g}" if market_key == "totals" else f" {point:+g}"
+
+
+def explain(error):
+    """Turn a failed call to the odds service into a plain message."""
+    if isinstance(error, urllib.error.HTTPError):
+        if error.code == 401:
+            st.error("Key refused. Check it's right and has requests left.")
+        else:
+            st.error(f"The odds service returned error {error.code}. Try again later.")
+    else:
+        st.error("Couldn't reach the odds service. Try again in a minute.")
 
 
 def choose(group, options, state_key):
@@ -669,6 +770,81 @@ def show_home(api_key):
         "Yellow means check it first. Look at the live price and the injury news before betting.")
 
 
+# ---------- player props ----------
+
+def short_name(game):
+    codes = [TEAM_CODES.get(plain(t), t) for t in (game["away_team"], game["home_team"])]
+    return f"{codes[0]} at {codes[1]}"
+
+
+def show_props(sport, league, api_key):
+    sport_key, now = SPORTS[sport][league], datetime.now(timezone.utc)
+    try:
+        schedule = get_schedule(sport_key, api_key)
+    except OSError as error:
+        explain(error)
+        return
+    coming = sorted((g for g in schedule if timedelta(0) < start_time(g) - now < timedelta(days=7)),
+                    key=start_time)[:16]
+    if not coming:
+        st.info(f"No {league} games in the next week.")
+        return
+    games = {short_name(g): g for g in reversed(coming)}
+    names = [n for n in dict.fromkeys(short_name(g) for g in coming)]
+    stats = PROPS[league]
+    picked = st.session_state.get(f"game {league}")
+    picked = picked if picked in games else names[0]
+    stat = st.session_state.get(f"stat {league}", next(iter(stats)))
+    game, stat_key = games[picked], stats[stat]
+    draw(f"<style>{light_up('game', names, picked)}{light_up('stat', stats, stat)}</style>"
+         f'<div class="ef ef-dim">Pick a game</div>')
+    choose("game", names, f"game {league}")
+    draw('<div class="ef ef-dim">Pick a stat</div>')
+    choose("stat", stats, f"stat {league}")
+
+    when = f"{start_time(game).astimezone(MY_TIME):%a %b %d, %I:%M %p} Central"
+    have = saved_props().get((game["id"], stat_key))
+    if not have or now - have["time"] > timedelta(minutes=30):
+        have = None
+        if st.button(f"Get {stat.lower()} for {picked}", key="scan"):
+            try:
+                with st.spinner("Getting props..."):
+                    load_props(sport_key, game["id"], stat_key, api_key)
+                have = saved_props()[game["id"], stat_key]
+            except OSError as error:
+                if getattr(error, "code", 0) in (404, 422):
+                    st.info("No props for that one right now.")
+                else:
+                    explain(error)
+                return
+    if not have:
+        st.caption(f"{when}. This uses 1 of your free requests. Looking again within "
+                   "30 minutes is free, and so is switching games before you tap.")
+        return
+
+    players = {name: rate_prop(offers) for name, offers in read_props(have["event"], stat_key).items()}
+    players = {name: bets for name, bets in players.items() if bets}
+    if not players:
+        st.info(f"No books have {stat.lower()} up for this game yet. Try closer to game time.")
+        return
+    picks = sorted(((({**b, "side": f"{name} {b['side'].lower()}"}, game, sport, False))
+                    for name, bets in players.items() for b in bets if is_flagged(b)), key=pick_order)
+    board(f"Best {stat.lower()} props", f"{len(picks)} flagged" if picks else "",
+          "".join(pick_row(p, "totals") for p in picks[:5])
+          or '<div class="ef-pick">No good prices right now. Passing is fine.</div>')
+    order = sorted(players, key=lambda n: (not any(is_flagged(b) for b in players[n]), n))
+    for name in order:
+        rows = "".join(bet_row(b, game, "totals", sport) for b in players[name])
+        draw(f'<div class="ef ef-game"><div class="ef-big" style="font-size:22px">{safe(name)}</div>'
+             f'<div class="ef-dim">{safe(stat)}, {safe(picked)}, {when}</div>{rows}</div>')
+    st.caption(
+        f"Props from {have['time'].astimezone(MY_TIME):%I:%M %p} Central. "
+        f"API requests left: {have['left'] or 'unknown'}. "
+        "Green means the price beats the fair number by 3% or more, not that the bet will win. "
+        "When Pinnacle has no price, fair is the average of the other books, which is a weaker test. "
+        "Make sure the player is playing, and check the live price, before betting.")
+
+
 def main():
     st.set_page_config(page_title="Edge finder", page_icon="🎯")
     pages = list(ICONS)
@@ -679,7 +855,11 @@ def main():
         league = st.session_state.get(f"league {sport}", next(iter(leagues)))
         # UFC has no spreads.
         choices = [name for name in BETS if not (sport == "UFC" and name == "Spread")]
+        if league in PROPS:
+            choices.append("Player props")
         bet_type = st.session_state.get(f"bet {sport}", "Moneyline")
+        if bet_type not in choices:
+            bet_type = "Moneyline"
         glow += light_up("league", leagues, league) + light_up("bet", choices, bet_type)
     draw(STYLE.replace("</style>", glow + "</style>"))
     draw(header(sport))
@@ -697,6 +877,9 @@ def main():
     if len(leagues) > 1:
         choose("league", leagues, f"league {sport}")
     choose("bet", choices, f"bet {sport}")
+    if bet_type == "Player props":
+        show_props(sport, league, api_key)
+        return
     market_key = BETS[bet_type]
     only_edges = st.toggle("Only show flagged games")
 
