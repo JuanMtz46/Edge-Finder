@@ -1,10 +1,11 @@
 """
-Football edge finder: a small web page for NFL and college odds.
+Edge finder: a small web page for football, basketball, UFC, soccer and hockey odds.
 
 Covers moneylines, spreads and totals. For each bet it strips out the book's
 cut (the "vig") from Pinnacle's price to get the fair chance, then flags any
 other book that pays more than it should. Spreads and totals are only compared at the same number.
 
+Soccer moneylines have three sides, because a draw is its own bet.
 NFL games also show a warning when a quarterback is on the injury report.
 
 The API key does NOT go in this file. It goes in the Streamlit app's
@@ -13,6 +14,7 @@ Secrets box, on one line:  ODDS_API_KEY = "your key"
 
 import html
 import json
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -22,7 +24,16 @@ from zoneinfo import ZoneInfo
 
 import streamlit as st
 
-SPORTS = {"NFL": "americanfootball_nfl", "College": "americanfootball_ncaaf"}
+SPORTS = {
+    "Football": {"NFL": "americanfootball_nfl", "College": "americanfootball_ncaaf"},
+    "Basketball": {"NBA": "basketball_nba", "College": "basketball_ncaab"},
+    "UFC": {"UFC and MMA": "mma_mixed_martial_arts"},
+    "Soccer": {"Premier League": "soccer_epl", "Champions League": "soccer_uefa_champs_league",
+               "La Liga": "soccer_spain_la_liga", "Serie A": "soccer_italy_serie_a",
+               "Bundesliga": "soccer_germany_bundesliga", "Liga MX": "soccer_mexico_ligamx",
+               "MLS": "soccer_usa_mls"},
+    "Hockey": {"NHL": "icehockey_nhl"},
+}
 BETS = {"Moneyline": "h2h", "Spread": "spreads", "Total": "totals"}
 # Ten books cost one request per load. An eleventh would double the cost.
 BOOKS = ["pinnacle", "draftkings", "fanduel", "betmgm", "betrivers",
@@ -53,6 +64,28 @@ TEAM_COLORS = {
 TEAM_CODES = dict(zip(TEAM_COLORS, (
     "ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LV LAC LAR MIA MIN "
     "NE NO NYG NYJ PHI PIT SF SEA TB TEN WAS").split()))
+# NBA, then NHL: name, letters, color
+for row in """
+Atlanta Hawks,ATL,d9303a|Boston Celtics,BOS,0a8a45|Brooklyn Nets,BKN,59636b|Charlotte Hornets,CHA,14808f
+Chicago Bulls,CHI,ce1141|Cleveland Cavaliers,CLE,8a1538|Dallas Mavericks,DAL,1267b8|Denver Nuggets,DEN,2a5590
+Detroit Pistons,DET,c8102e|Golden State Warriors,GSW,2450a4|Houston Rockets,HOU,ce1141|Indiana Pacers,IND,e0a21a
+Los Angeles Clippers,LAC,c8102e|Los Angeles Lakers,LAL,6a35a0|Memphis Grizzlies,MEM,5d76a9|Miami Heat,MIA,a81d3a
+Milwaukee Bucks,MIL,1a6b3c|Minnesota Timberwolves,MIN,2f6690|New Orleans Pelicans,NOP,2a4d7c|New York Knicks,NYK,f58426
+Oklahoma City Thunder,OKC,0a84c6|Orlando Magic,ORL,0a7ac0|Philadelphia 76ers,PHI,1a62b0|Phoenix Suns,PHX,e56020
+Portland Trail Blazers,POR,d5333a|Sacramento Kings,SAC,6b3a94|San Antonio Spurs,SAS,8d979d|Toronto Raptors,TOR,ce1141
+Utah Jazz,UTA,6b4aa0|Washington Wizards,WAS,2a5088
+Anaheim Ducks,ANA,f47a38|Boston Bruins,BOS,e5a50f|Buffalo Sabres,BUF,1f55a5|Calgary Flames,CGY,d2001c
+Carolina Hurricanes,CAR,cc1a1a|Chicago Blackhawks,CHI,cf0a2c|Colorado Avalanche,COL,80294a|Columbus Blue Jackets,CBJ,2a5088
+Dallas Stars,DAL,0a7a4c|Detroit Red Wings,DET,ce1126|Edmonton Oilers,EDM,f0581a|Florida Panthers,FLA,b9203a
+Los Angeles Kings,LAK,7d868c|Minnesota Wild,MIN,1f6a47|Montreal Canadiens,MTL,af1e2d|Nashville Predators,NSH,e5a50f
+New Jersey Devils,NJD,ce1126|New York Islanders,NYI,1a64ad|New York Rangers,NYR,1f4fb0|Ottawa Senators,OTT,c52032
+Philadelphia Flyers,PHI,f0501a|Pittsburgh Penguins,PIT,d9a200|San Jose Sharks,SJS,0a7580|Seattle Kraken,SEA,3a8fa0
+St Louis Blues,STL,1f56b5|Tampa Bay Lightning,TBL,1f5ab0|Toronto Maple Leafs,TOR,1f55a5|Utah Mammoth,UTA,5a9ac8
+Vancouver Canucks,VAN,1a6a8a|Vegas Golden Knights,VGK,b4975a|Washington Capitals,WSH,c8102e|Winnipeg Jets,WPG,2a5a94
+""".strip().replace("\n", "|").split("|"):
+    team_name, letters, shade = row.split(",")
+    TEAM_CODES[team_name], TEAM_COLORS[team_name] = letters, "#" + shade
+DRAW_COLOR = "#6c7a84"
 
 STYLE = """<style>
 .stApp{background:#0d151c}
@@ -88,6 +121,25 @@ radial-gradient(circle,#ffffff 0 1px,transparent 2.2px) 7px 17px/59px 37px;-webk
 .ef-lace{position:absolute;left:34px;top:15px;width:36px;height:12px;background:linear-gradient(#fff,#fff) 0 50%/100% 3px no-repeat,repeating-linear-gradient(90deg,#fff 0 3px,transparent 3px 8.25px)}
 @media (max-width:380px){.ef-teams .ef-team>.ef-big{font-size:14px}.ef-teams .ef-badge{width:30px;height:30px;font-size:10px}.ef-teams .ef-team{gap:6px}.ef-name{font-size:54px;top:64px}.ef-ball{width:104px;right:4px;top:48px;scale:.76}}
 @keyframes ef-float{50%{transform:translateY(-7px) rotate(-26deg)}}
+.ef-grass.s-basketball{background:linear-gradient(#fff,#fff) 50% 0/4px 100% no-repeat,repeating-linear-gradient(90deg,#c98a4b 0 14px,#bf7f41 14px 28px)}
+.ef-grass.s-hockey{background:linear-gradient(#c8203a,#c8203a) 50% 0/7px 100% no-repeat,linear-gradient(#2a62b8,#2a62b8) 34% 0/9px 100% no-repeat,linear-gradient(#2a62b8,#2a62b8) 66% 0/9px 100% no-repeat,linear-gradient(90deg,#c9dde8,#eaf4f8,#c9dde8)}
+.ef-grass.s-ufc{background:repeating-linear-gradient(90deg,transparent 0 58px,rgba(0,0,0,.18) 58px 60px),linear-gradient(#77828a,#a7b0b5)}
+.ef-grass.s-soccer{background:linear-gradient(#fff,#fff) 50% 0/4px 100% no-repeat,repeating-linear-gradient(90deg,#2c8a47 0 40px,#257a3d 40px 80px)}
+.ef-round{width:78px;height:78px;right:28px;border-radius:50%;overflow:visible}
+.ef-round>div{position:absolute;inset:0;border-radius:50%;overflow:hidden}
+.ef-hoop{background:linear-gradient(#2a1408,#2a1408) 50% 0/3px 100% no-repeat,linear-gradient(#2a1408,#2a1408) 0 50%/100% 3px no-repeat,radial-gradient(circle at -22% 50%,transparent 0 39px,#2a1408 39px 42px,transparent 42px),radial-gradient(circle at 122% 50%,transparent 0 39px,#2a1408 39px 42px,transparent 42px),#e07a2c}
+.ef-shine{background:radial-gradient(circle at 34% 26%,rgba(255,255,255,.5) 0,transparent 38%),radial-gradient(circle at 40% 36%,transparent 45%,rgba(0,0,0,.55) 100%)}
+.ef-kick{background:#f3f5f4}
+.ef-patch{position:absolute;width:25px;height:25px;background:#1b2227;clip-path:polygon(50% 0,100% 38%,81% 100%,19% 100%,0 38%)}
+.ef-puck{height:62px;width:96px}
+.ef-puck>div{position:absolute;left:0;width:96px;height:38px;border-radius:50%}
+.ef-cage{height:78px;width:78px;right:24px;top:42px}
+.ef-cage>div{position:absolute;clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%)}
+.ef-lines.ef-mid{background:linear-gradient(rgba(255,255,255,.6),rgba(255,255,255,.6)) 50% 0/3px 100% no-repeat,radial-gradient(circle at 50% 50%,transparent 0 33px,rgba(255,255,255,.6) 34px 36px,transparent 37px)}
+.ef-lines.ef-ring{background:radial-gradient(circle at 50% 50%,transparent 0 56px,rgba(255,255,255,.6) 57px 59px,transparent 60px)}
+.ef-lines.ef-ice{background:linear-gradient(rgba(255,255,255,.6),rgba(255,255,255,.6)) 34% 0/4px 100% no-repeat,linear-gradient(rgba(255,255,255,.6),rgba(255,255,255,.6)) 66% 0/4px 100% no-repeat,radial-gradient(circle at 50% 50%,transparent 0 33px,rgba(255,255,255,.6) 34px 36px,transparent 37px)}
+.ef-three .ef-pct{font-size:32px!important}
+.ef-mid-col{text-align:center}
 @media (prefers-reduced-motion:reduce){.ef-ball{animation:none}}
 .ef-dim{color:#a9b7bf;font-size:13px}
 .ef-board{background:#1c2933;border-radius:14px;padding:14px 16px}
@@ -119,17 +171,36 @@ radial-gradient(circle,#ffffff 0 1px,transparent 2.2px) 7px 17px/59px 37px;-webk
 .ef-qb{background:#ffd23f;color:#241c00;border-radius:10px;padding:10px 12px;margin-top:10px;font-size:14px}
 </style>"""
 
-HEADER = (
-    '<div class="ef ef-hero" role="heading" aria-level="1" aria-label="Football edge finder">'
-    '<div class="ef-beam" style="left:-22px;transform:rotate(-14deg)"></div>'
-    '<div class="ef-beam" style="right:-22px;transform:rotate(14deg)"></div>'
-    '<div class="ef-lamps" style="left:18px"></div><div class="ef-lamps" style="right:18px"></div>'
-    '<div class="ef-ground"><div class="ef-grass"></div></div>'
-    '<div class="ef-big ef-word ef-kicker">Football</div>'
-    '<div class="ef-big ef-word ef-name">Edge<br>Finder</div>'
-    '<div class="ef-ball"><div class="ef-skin"><div class="ef-band" style="left:17px"></div>'
-    '<div class="ef-band" style="right:17px"></div></div><div class="ef-lace"></div></div>'
-    '</div>')
+BALLS = {
+    "Football": '<div class="ef-ball"><div class="ef-skin"><div class="ef-band" style="left:17px"></div>'
+                '<div class="ef-band" style="right:17px"></div></div><div class="ef-lace"></div></div>',
+    "Basketball": '<div class="ef-ball ef-round"><div class="ef-hoop"></div><div class="ef-shine"></div></div>',
+    "Soccer": '<div class="ef-ball ef-round"><div class="ef-kick">' + "".join(
+        f'<div class="ef-patch" style="left:{x}px;top:{y}px;transform:rotate({turn}deg)"></div>'
+        for x, y, turn in ((27, 26, 0), (27, -12, 180), (61, 13, 250), (49, 56, 325), (5, 56, 35), (-8, 13, 110))
+    ) + '</div><div class="ef-shine"></div></div>',
+    "Hockey": '<div class="ef-ball ef-puck"><div style="top:22px;background:#07090b"></div>'
+              '<div style="top:19px;height:22px;border-radius:0;background:linear-gradient(90deg,#07090b,#3a4248 45%,#07090b)"></div>'
+              '<div style="top:0;background:radial-gradient(ellipse at 35% 30%,#5a646b,#20272c 70%)"></div></div>',
+    "UFC": '<div class="ef-ball ef-cage"><div style="inset:6px -6px -6px 6px;background:#5a1016"></div>'
+           '<div style="inset:0;background:linear-gradient(135deg,#ff6a5c,#b3141f)"></div>'
+           '<div style="inset:9px;background:linear-gradient(#232c33,#11171c)"></div>'
+           '<div class="ef-big" style="inset:0;display:flex;align-items:center;justify-content:center;font-size:34px">VS</div></div>',
+}
+FLOOR_LINES = {"Basketball": " ef-mid", "Soccer": " ef-mid", "UFC": " ef-ring", "Hockey": " ef-ice"}
+
+
+def header(sport):
+    return (
+        f'<div class="ef ef-hero" role="heading" aria-level="1" aria-label="{sport} edge finder">'
+        '<div class="ef-beam" style="left:-22px;transform:rotate(-14deg)"></div>'
+        '<div class="ef-beam" style="right:-22px;transform:rotate(14deg)"></div>'
+        '<div class="ef-lamps" style="left:18px"></div><div class="ef-lamps" style="right:18px"></div>'
+        f'<div class="ef-ground"><div class="ef-grass s-{sport.lower()}"></div></div>'
+        f'<div class="ef-big ef-word ef-kicker">{sport}</div>'
+        '<div class="ef-big ef-word ef-name">Edge<br>Finder</div>'
+        f'{BALLS[sport]}</div>')
+
 
 # ---------- the math ----------
 
@@ -138,24 +209,33 @@ def decimal_odds(american):
     return 1 + (american / 100 if american > 0 else 100 / -american)
 
 
-def fair_chance(price, other_price):
+def fair_chance(price, other_prices):
     """One side's chance at one book, with the book's cut removed."""
-    raw, other_raw = 1 / decimal_odds(price), 1 / decimal_odds(other_price)
-    return raw / (raw + other_raw)
+    raw = 1 / decimal_odds(price)
+    return raw / (raw + sum(1 / decimal_odds(p) for p in other_prices))
 
 
-def read_side(game, market_key, side):
-    """Every book's offer on one side: point, price, and the other side's price."""
+def list_sides(game, market_key, sport):
+    if market_key == "totals":
+        return ["Over", "Under"]
+    if market_key == "h2h" and sport == "Soccer":
+        return [game["away_team"], "Draw", game["home_team"]]
+    return [game["away_team"], game["home_team"]]
+
+
+def read_side(game, market_key, side, sides):
+    """Every book's offer on one side: point, price, and the other sides' prices."""
     offers = []
     for book in game.get("bookmakers", []):
         for market in book["markets"]:
-            if market["key"] != market_key or len(market["outcomes"]) != 2:
+            names = sorted(o["name"] for o in market["outcomes"])
+            # Skip a book whose bet has different sides: it isn't the same bet.
+            if market["key"] != market_key or names != sorted(sides):
                 continue
-            mine = [o for o in market["outcomes"] if o["name"] == side]
-            other = [o for o in market["outcomes"] if o["name"] != side]
-            if len(mine) == 1:
-                offers.append({"key": book["key"], "book": book["title"], "point": mine[0].get("point"),
-                               "price": mine[0]["price"], "other": other[0]["price"]})
+            mine = next(o for o in market["outcomes"] if o["name"] == side)
+            offers.append({"key": book["key"], "book": book["title"],
+                           "point": mine.get("point"), "price": mine["price"],
+                           "others": [o["price"] for o in market["outcomes"] if o is not mine]})
     return offers
 
 
@@ -172,15 +252,12 @@ def is_flagged(bet):
     return bet["edge"] is not None and bet["edge"] >= MIN_EDGE
 
 
-def rate_game(game, market_key):
+def rate_game(game, market_key, sport):
     """One rated bet for each side of the game."""
-    if market_key == "totals":
-        sides = ["Over", "Under"]
-    else:
-        sides = [game["away_team"], game["home_team"]]
+    sides = list_sides(game, market_key, sport)
     bets = []
     for side in sides:
-        offers = read_side(game, market_key, side)
+        offers = read_side(game, market_key, side, sides)
         if not offers:
             continue
         sharp = find_sharp(offers)
@@ -191,7 +268,7 @@ def rate_game(game, market_key):
         same = [o for o in offers if sharp and o["point"] == sharp["point"]]
         if same:
             bet = dict(max(same, key=lambda o: o["price"]))
-            bet["fair"] = fair_chance(sharp["price"], sharp["other"])
+            bet["fair"] = fair_chance(sharp["price"], sharp["others"])
             bet["edge"] = bet["fair"] * decimal_odds(bet["price"]) - 1
         else:  # nothing at the sharp book's number, so show the usual one, unrated
             usual = Counter(o["point"] for o in offers).most_common(1)[0][0]
@@ -280,26 +357,37 @@ def safe(text):
     return html.escape(str(text))
 
 
-def badge(team, color):
+def plain(team):
+    """Match names however they're typed: Montréal or Montreal, St. or St."""
+    text = unicodedata.normalize("NFKD", team).encode("ascii", "ignore").decode()
+    return text.replace(".", "")
+
+
+def badge(team, color, fighter=False):
     """A raised coin in the team's color. Our own design, not the team's logo."""
     red, green, blue = (int(color[i:i + 2], 16) for i in (1, 3, 5))
     ink = "#14181b" if red * .299 + green * .587 + blue * .114 > 135 else "#ffffff"
-    code = TEAM_CODES.get(team, team[:1].upper())
-    size = "" if team in TEAM_CODES else ";font-size:18px"
+    code = TEAM_CODES.get(plain(team))
+    size = ""
+    if not code:
+        words = team.split()
+        # Fighters get their initials. College and soccer teams get one letter.
+        code = (words[0][0] + words[-1][0] if fighter and len(words) > 1 else team[:1]).upper()
+        size = ";font-size:15px"
     return (f'<div class="ef-badge" aria-hidden="true" '
             f'style="background:{color};color:{ink}{size}">{safe(code)}</div>')
 
 
 def team_colors(game):
-    return (TEAM_COLORS.get(game["away_team"], AWAY_COLOR),
-            TEAM_COLORS.get(game["home_team"], HOME_COLOR))
+    return (TEAM_COLORS.get(plain(game["away_team"]), AWAY_COLOR),
+            TEAM_COLORS.get(plain(game["home_team"]), HOME_COLOR))
 
 
-def side_badge(side, game):
-    """The badge for a bet, or nothing for Over and Under."""
+def side_badge(side, game, sport):
+    """The badge for a bet, or nothing for Over, Under and Draw."""
     for team, color in zip((game["away_team"], game["home_team"]), team_colors(game)):
         if side == team:
-            return badge(team, color)
+            return badge(team, color, sport == "UFC")
     return ""
 
 
@@ -320,37 +408,48 @@ def qb_box(game, hurt_qbs):
               "from before the news.</div>")
 
 
-def field(game, bets, market_key):
-    """A tilted football field. Each side owns as much turf as its fair chance."""
-    left = next((b for b in bets if b["side"] in (game["away_team"], "Over")), None)
-    right = next((b for b in bets if b["side"] in (game["home_team"], "Under")), None)
-    if left and left["fair"] is not None:
-        share = left["fair"]
-    elif right and right["fair"] is not None:
-        share = 1 - right["fair"]
-    else:
+def field(game, bets, market_key, sport):
+    """A tilted playing surface. Each side owns as much of it as its fair chance."""
+    sides = list_sides(game, market_key, sport)
+    fair = {b["side"]: b["fair"] for b in bets if b["fair"] is not None}
+    if len(fair) == 1 and len(sides) == 2:
+        known = next(iter(fair))
+        fair[next(x for x in sides if x != known)] = 1 - fair[known]
+    if len(fair) != len(sides):
         return ""
     if market_key == "totals":
-        names, colors = ("Over", "Under"), (AWAY_COLOR, HOME_COLOR)
+        colors = [AWAY_COLOR, HOME_COLOR]
     else:
-        names = (game["away_team"], game["home_team"])
-        colors = team_colors(game)
-    left_pct = round(share * 100)
-    halves = (f'<div style="width:{share:.1%};background:{colors[0]}"></div>'
-              f'<div style="flex:1;background:{colors[1]}"></div>')
-    dark = halves.replace('"></div>', ';filter:brightness(.55)"></div>')
-    label = f"{names[0]} {left_pct}%, {names[1]} {100 - left_pct}%"
+        colors = list(team_colors(game))
+    if len(sides) == 3:
+        colors.insert(1, DRAW_COLOR)
+    shares = [fair[x] for x in sides]
+    percents = [round(x * 100) for x in shares]
+    if len(sides) == 2:
+        percents[1] = 100 - percents[0]
+    parts = "".join(f'<div style="width:{x:.1%};background:{c}"></div>' for x, c in zip(shares, colors))
+    dark = parts.replace('"></div>', ';filter:brightness(.55)"></div>')
+    marks, spot = "", 0
+    for x in shares[:-1]:
+        spot += x
+        marks += f'<div class="ef-first" style="left:{spot:.1%}"></div>'
+    places = ["", " ef-mid-col", " ef-r"] if len(sides) == 3 else ["", " ef-r"]
+    numbers = "".join(
+        f'<div class="{place.strip()}"><div class="ef-big ef-pct">{n}%</div>'
+        + ('<div class="ef-dim">Draw</div>' if name == "Draw" else "") + "</div>"
+        for name, n, place in zip(sides, percents, places))
+    label = ", ".join(f"{name} {n}%" for name, n in zip(sides, percents))
+    three = " ef-three" if len(sides) == 3 else ""
     return (
         f'<div class="ef-dim" style="margin-top:10px">{CHANCE_NAMES[market_key]}</div>'
-        f'<div class="ef-teams"><div class="ef-big ef-pct">{left_pct}%</div>'
-        f'<div class="ef-big ef-pct ef-r">{100 - left_pct}%</div></div>'
+        f'<div class="ef-teams{three}">{numbers}</div>'
         f'<div class="ef-stage" role="img" aria-label="{safe(label)}"><div class="ef-field">'
-        f'<div class="ef-turf">{halves}</div><div class="ef-lines"></div>'
-        f'<div class="ef-first" style="left:{share:.1%}"></div>'
+        f'<div class="ef-turf">{parts}</div>'
+        f'<div class="ef-lines{FLOOR_LINES.get(sport, "")}"></div>{marks}'
         f'<div class="ef-front">{dark}</div></div></div>')
 
 
-def bet_row(bet, game, market_key):
+def bet_row(bet, game, market_key, sport):
     needs = 1 / decimal_odds(bet["price"])
     if bet["fair"] is None:
         detail = "Not rated"
@@ -370,37 +469,40 @@ def bet_row(bet, game, market_key):
     edge = f'<span class="ef-edge">{bet["edge"]:+.1%} edge</span>' if good else ""
     return (
         f'<div class="ef-bet{" ef-good" if good else ""}">'
-        f'<div class="ef-row"><div class="ef-team">{side_badge(bet["side"], game)}'
+        f'<div class="ef-row"><div class="ef-team">{side_badge(bet["side"], game, sport)}'
         f'<div class="ef-big">{bet_name(bet, market_key)}</div></div>'
         f'<div class="ef-big ef-price">{bet["price"]:+}</div></div>'
         f'<div class="ef-row"><div>{safe(bet["book"])}</div>{edge}</div>'
         f'<div class="ef-dim">{detail}</div>{better}</div>')
 
 
-def show_game(game, bets, market_key, hurt_qbs):
+def show_game(game, bets, market_key, hurt_qbs, sport):
     when = f"{start_time(game).astimezone(MY_TIME):%a %b %d, %I:%M %p} Central"
-    rows = "".join(bet_row(b, game, market_key) for b in bets)
+    rows = "".join(bet_row(b, game, market_key, sport) for b in bets)
     draw('<div class="ef ef-game">'
          f'<div class="ef-dim">{when}</div>'
-         f'<div class="ef-teams"><div class="ef-team">{side_badge(game["away_team"], game)}'
+         f'<div class="ef-teams"><div class="ef-team">{side_badge(game["away_team"], game, sport)}'
          f'<div class="ef-big">{safe(game["away_team"])}</div></div>'
          f'<div class="ef-team ef-r"><div class="ef-big">{safe(game["home_team"])}</div>'
-         f'{side_badge(game["home_team"], game)}</div></div>'
-         + field(game, bets, market_key)
+         f'{side_badge(game["home_team"], game, sport)}</div></div>'
+         + field(game, bets, market_key, sport)
          + (rows or '<div class="ef-bet">No odds posted yet.</div>')
          + qb_box(game, hurt_qbs) + "</div>")
 
 
-def show_board(rated, market_key):
+def show_board(rated, market_key, sport):
     """The three best flagged prices, biggest edge first."""
     picks = [(b, qbs and any(qbs.get(t) for t in (g["away_team"], g["home_team"])), g)
              for g, bets, qbs in rated for b in bets if is_flagged(b)]
     picks.sort(key=lambda p: -p[0]["edge"])
     rows = ""
     for bet, qb_news, game in picks[:3]:
-        note = f'{safe(game["away_team"])} at {safe(game["home_team"])}, ' if market_key == "totals" else ""
+        note = ""
+        if bet["side"] in ("Over", "Under", "Draw"):
+            word = "vs" if sport == "UFC" else "at"
+            note = f'{safe(game["away_team"])} {word} {safe(game["home_team"])}, '
         rows += (
-            f'<div class="ef-pick"><div class="ef-team">{side_badge(bet["side"], game)}'
+            f'<div class="ef-pick"><div class="ef-team">{side_badge(bet["side"], game, sport)}'
             f'<div><div class="ef-big">{bet_name(bet, market_key)} '
             f'{bet["price"]:+}</div><div class="ef-dim">{note}{safe(bet["book"])}'
             f'{", QB on injury report" if qb_news else ""}</div></div></div>'
@@ -414,9 +516,9 @@ def show_board(rated, market_key):
 
 
 def main():
-    st.set_page_config(page_title="Football edge finder", page_icon="🏈")
+    st.set_page_config(page_title="Edge finder", page_icon="🎯")
     draw(STYLE)
-    draw(HEADER)
+    draw(header(st.session_state.get("sport", "Football")))
 
     try:
         api_key = str(st.secrets["ODDS_API_KEY"]).strip()
@@ -424,14 +526,22 @@ def main():
         st.error("No API key yet. Add ODDS_API_KEY in this app's Secrets.")
         return
 
-    sport = st.radio("League", list(SPORTS), horizontal=True)
-    market_key = BETS[st.radio("Bet type", list(BETS), horizontal=True)]
+    sport = st.radio("Sport", list(SPORTS), horizontal=True, key="sport")
+    leagues = SPORTS[sport]
+    league = next(iter(leagues))
+    if len(leagues) > 1:
+        league = st.radio("League", list(leagues), horizontal=True, key=f"league {sport}")
+    # UFC has no spreads.
+    choices = [name for name in BETS if not (sport == "UFC" and name == "Spread")]
+    market_key = BETS[st.radio("Bet type", choices, horizontal=True, key=f"bet {sport}")]
     only_edges = st.toggle("Only show flagged games")
 
     try:
-        games, left, fetched = get_games(SPORTS[sport], market_key, api_key)
+        games, left, fetched = get_games(leagues[league], market_key, api_key)
     except urllib.error.HTTPError as error:
-        if error.code == 401:
+        if error.code in (404, 422):
+            st.info(f"No {league} {'fights' if sport == 'UFC' else 'games'} with odds right now.")
+        elif error.code == 401:
             st.error("Key refused. Check it's right and has requests left.")
         else:
             st.error(f"The odds service returned error {error.code}. Try again later.")
@@ -441,8 +551,8 @@ def main():
         return
 
     hurt_qbs = {}
-    injury_note = "QB injury news covers the NFL only. "
-    if sport == "NFL":
+    injury_note = "Injury news only covers NFL quarterbacks, so check injuries yourself. "
+    if league == "NFL":
         try:
             hurt_qbs = get_hurt_qbs()
             injury_note = "QB injury news from ESPN is loaded. "
@@ -459,13 +569,13 @@ def main():
     for game in upcoming:
         # This week's injury report only speaks to this week's games.
         this_week = start_time(game) - now < timedelta(days=7)
-        rated.append((game, rate_game(game, market_key), hurt_qbs if this_week else {}))
+        rated.append((game, rate_game(game, market_key, sport), hurt_qbs if this_week else {}))
     if rated:
-        show_board(rated, market_key)
+        show_board(rated, market_key, sport)
     for game, bets, qbs in rated:
         if only_edges and not any(is_flagged(b) for b in bets):
             continue
-        show_game(game, bets, market_key, qbs)
+        show_game(game, bets, market_key, qbs, sport)
         shown += 1
     if not shown:
         st.info("Nothing flagged right now. Passing is fine." if only_edges and upcoming
