@@ -2,8 +2,8 @@
 Football edge finder: a small web page for NFL and college odds.
 
 Covers moneylines, spreads and totals. For each bet it strips out the book's
-cut (the "vig") to get the fair chance, then flags any price that pays more
-than it should. Spreads and totals are only compared at the same number.
+cut (the "vig") from Pinnacle's price to get the fair chance, then flags any
+other book that pays more than it should. Spreads and totals are only compared at the same number.
 
 The API key does NOT go in this file. It goes in the Streamlit app's
 Secrets box, on one line:  ODDS_API_KEY = "your key"
@@ -21,8 +21,12 @@ import streamlit as st
 
 SPORTS = {"NFL": "americanfootball_nfl", "College": "americanfootball_ncaaf"}
 BETS = {"Moneyline": "h2h", "Spread": "spreads", "Total": "totals"}
+# Ten books cost one request per load. An eleventh would double the cost.
+BOOKS = ["pinnacle", "draftkings", "fanduel", "betmgm", "betrivers",
+         "hardrockbet", "bovada", "betonlineag", "lowvig", "novig"]
+# The book that sets the fair number: the first of these with a price on the game.
+SHARP_BOOKS = ["pinnacle", "lowvig", "betonlineag"]
 MIN_EDGE = 0.02        # flag a price when it beats fair value by 2% or more
-MIN_OTHER_BOOKS = 3    # need at least this many other books to trust "fair"
 MY_TIME = ZoneInfo("America/Chicago")
 
 
@@ -40,7 +44,7 @@ def fair_chance(price, other_price):
 
 
 def read_side(game, market_key, side):
-    """Every book's offer on one side: book, point, price, other side's price."""
+    """Every book's offer on one side: point, price, and the other side's price."""
     offers = []
     for book in game.get("bookmakers", []):
         for market in book["markets"]:
@@ -49,24 +53,18 @@ def read_side(game, market_key, side):
             mine = [o for o in market["outcomes"] if o["name"] == side]
             other = [o for o in market["outcomes"] if o["name"] != side]
             if len(mine) == 1:
-                offers.append({"book": book["title"], "point": mine[0].get("point"),
+                offers.append({"key": book["key"], "book": book["title"], "point": mine[0].get("point"),
                                "price": mine[0]["price"], "other": other[0]["price"]})
     return offers
 
 
-def rate_line(offers):
-    """Best price at one number, judged against the OTHER books at that number.
-
-    Leaving the best book out means a book that is out of line can't drag
-    the fair number toward itself.
-    """
-    best = max(offers, key=lambda o: o["price"])
-    others = [o for o in offers if o is not best]
-    fair = edge = None
-    if len(others) >= MIN_OTHER_BOOKS:
-        fair = sum(fair_chance(o["price"], o["other"]) for o in others) / len(others)
-        edge = fair * decimal_odds(best["price"]) - 1
-    return {**best, "fair": fair, "edge": edge}
+def find_sharp(offers):
+    """The sharpest book's offer, or None if no sharp book has a price."""
+    for key in SHARP_BOOKS:
+        for offer in offers:
+            if offer["key"] == key:
+                return offer
+    return None
 
 
 def is_flagged(bet):
@@ -84,15 +82,22 @@ def rate_game(game, market_key):
         offers = read_side(game, market_key, side)
         if not offers:
             continue
-        lines = {}
-        for offer in offers:
-            lines.setdefault(offer["point"], []).append(offer)
-        # Show the number most books have, unless another number has a flagged edge.
-        usual = Counter(o["point"] for o in offers).most_common(1)[0][0]
-        bet = rate_line(lines[usual])
-        flagged = [b for b in map(rate_line, lines.values()) if is_flagged(b)]
-        if flagged:
-            bet = max(flagged, key=lambda b: b["edge"])
+        sharp = find_sharp(offers)
+        # Pinnacle only sets the fair number. It isn't shown as a place to bet.
+        offers = [o for o in offers if o["key"] != "pinnacle"]
+        if not offers:
+            continue
+        same = [o for o in offers if sharp and o["point"] == sharp["point"]]
+        if same:
+            bet = dict(max(same, key=lambda o: o["price"]))
+            bet["fair"] = fair_chance(sharp["price"], sharp["other"])
+            bet["edge"] = bet["fair"] * decimal_odds(bet["price"]) - 1
+        else:  # nothing at the sharp book's number, so show the usual one, unrated
+            usual = Counter(o["point"] for o in offers).most_common(1)[0][0]
+            bet = dict(max((o for o in offers if o["point"] == usual),
+                           key=lambda o: o["price"]))
+            bet["fair"] = bet["edge"] = None
+        bet["sharp"] = sharp
         # A friendlier number somewhere else is worth seeing, but can't be rated.
         bet["better"] = None
         if bet["point"] is not None:
@@ -110,7 +115,7 @@ def rate_game(game, market_key):
 def get_games(sport_key, market_key, _api_key):
     """Upcoming games, requests left, and the time fetched. Kept for an hour."""
     settings = urllib.parse.urlencode({
-        "apiKey": _api_key, "regions": "us",
+        "apiKey": _api_key, "bookmakers": ",".join(BOOKS),
         "markets": market_key, "oddsFormat": "american",
     })
     url = f"https://api.the-odds-api.com/v4/sports/{sport_key}/odds/?{settings}"
@@ -141,9 +146,12 @@ def show_game(game, bets, market_key):
             line = (f"{bet['side']}{show_point(bet['point'], market_key)}: "
                     f"**{bet['price']:+}** at {bet['book']}")
             if bet["fair"] is None:
-                line += ", not enough books for a fair number"
+                line += ", not rated"
+                if bet["sharp"]:
+                    line += (f" ({bet['sharp']['book']} is at"
+                             f"{show_point(bet['sharp']['point'], market_key)})")
             else:
-                line += f", fair chance {bet['fair']:.0%}"
+                line += f", fair chance {bet['fair']:.0%} by {bet['sharp']['book']}"
             if is_flagged(bet):
                 st.success(f"{line}, edge {bet['edge']:+.1%}")
             else:
@@ -183,6 +191,8 @@ def main():
     now = datetime.now(timezone.utc)
     upcoming = sorted((g for g in games if start_time(g) > now), key=start_time)
     shown = 0
+    with_pinnacle = sum(any(b["key"] == "pinnacle" and b["markets"]
+                            for b in g.get("bookmakers", [])) for g in upcoming)
     for game in upcoming:
         bets = rate_game(game, market_key)
         if only_edges and not any(is_flagged(b) for b in bets):
@@ -196,7 +206,9 @@ def main():
     st.caption(
         f"Odds from {fetched.astimezone(MY_TIME):%I:%M %p} Central, refreshed at most hourly. "
         f"API requests left: {left or 'unknown'}. "
-        "Green means the price beats the other books' average, not that the bet will win. "
+        f"Pinnacle has odds on {with_pinnacle} of {len(upcoming)} games. "
+        "Green means the price beats the sharp book's fair number, not that the bet will win. "
+        "Pinnacle's odds can lag, so a big edge may just be an old price. "
         "Check the price and the injury news before betting."
     )
 
