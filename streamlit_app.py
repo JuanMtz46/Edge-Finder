@@ -50,15 +50,45 @@ TEAM_COLORS = {
     "Tennessee Titans": "#4b92db", "Washington Commanders": "#8a2020",
 }
 
+TEAM_CODES = dict(zip(TEAM_COLORS, (
+    "ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LV LAC LAR MIA MIN "
+    "NE NO NYG NYJ PHI PIT SF SEA TB TEN WAS").split()))
+
 STYLE = """<style>
-.stApp,[data-testid="stAppViewContainer"]{background:#111a22}
+.stApp{background:#0d151c}
+[data-testid="stAppViewContainer"]{background:transparent;position:relative;z-index:1}
+.stApp::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:
+radial-gradient(circle at 8% 9%,rgba(255,246,205,.50) 0,rgba(255,246,205,.16) 9%,transparent 30%),
+radial-gradient(circle at 92% 9%,rgba(255,246,205,.50) 0,rgba(255,246,205,.16) 9%,transparent 30%),
+radial-gradient(circle at 2% 40%,rgba(120,175,225,.26) 0,transparent 24%),
+radial-gradient(circle at 98% 46%,rgba(120,175,225,.26) 0,transparent 24%),
+radial-gradient(ellipse 95% 30% at 50% 104%,rgba(52,160,84,.62) 0,rgba(36,110,60,.28) 50%,transparent 100%),
+linear-gradient(#0a1119 0,#16283a 45%,#101d28 75%,#0d1f19 100%)}
+.stApp::after{content:"";position:fixed;left:0;right:0;top:22%;bottom:20%;z-index:0;pointer-events:none;opacity:.32;background:
+radial-gradient(circle,#ffe9b0 0 1.3px,transparent 2.6px) 0 0/31px 23px,
+radial-gradient(circle,#a9cdf0 0 1.2px,transparent 2.4px) 13px 9px/43px 29px,
+radial-gradient(circle,#ffffff 0 1px,transparent 2.2px) 7px 17px/59px 37px;-webkit-mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent);mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent)}
 [data-testid="stHeader"]{background:transparent}
 .stApp p,.stApp label,.stApp h1,.stApp span{color:#eef2ee}
 .block-container{padding:3.5rem 1rem 4rem;max-width:560px}
 .ef,.ef *{box-sizing:border-box}
 .ef{color:#eef2ee;font-family:"Avenir Next",-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.4}
 .ef-big{font-family:"Avenir Next Condensed","Roboto Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1.1}
-.ef-title{font-size:32px}
+.ef-hero{position:relative;height:228px;border-radius:18px;overflow:hidden;background:linear-gradient(#0a1420,#1d3a52 62%,#2b5570 66%)}
+.ef-beam{position:absolute;top:-30px;width:150px;height:260px;background:linear-gradient(rgba(255,250,220,.38),rgba(255,250,220,0) 85%);clip-path:polygon(44% 0,56% 0,100% 100%,0 100%)}
+.ef-lamps{position:absolute;top:12px;width:58px;height:14px;border-radius:4px;background:radial-gradient(circle at 7px 7px,#fffdf0 0 4px,transparent 5px) 0 0/14.5px 14px,#33424d;box-shadow:0 0 22px 5px rgba(255,248,205,.5)}
+.ef-ground{position:absolute;left:0;right:0;bottom:0;height:88px;perspective:190px;overflow:hidden}
+.ef-grass{position:absolute;left:-45%;right:-45%;top:0;height:210px;transform-origin:top;transform:rotateX(58deg);background:repeating-linear-gradient(90deg,transparent 0 47px,rgba(255,255,255,.75) 47px 50px),repeating-linear-gradient(90deg,#2c8a47 0 50px,#257a3d 50px 100px)}
+.ef-word{position:absolute;left:20px;text-transform:uppercase}
+.ef-kicker{top:36px;font-size:21px;color:#eef2ee;text-shadow:0 2px 6px rgba(0,0,0,.7)}
+.ef-name{top:58px;font-size:70px;line-height:.93!important;font-weight:800!important;color:#ffd23f;text-shadow:1px 1px 0 #c99700,2px 2px 0 #c99700,3px 3px 0 #8f6a00,4px 4px 0 #8f6a00,5px 5px 0 #8f6a00,6px 6px 0 #8f6a00,7px 7px 0 #8f6a00,10px 14px 14px rgba(0,0,0,.6)}
+.ef-ball{position:absolute;right:20px;top:52px;width:104px;height:64px;transform:rotate(-32deg);filter:drop-shadow(8px 16px 9px rgba(0,0,0,.5));animation:ef-float 5s ease-in-out infinite}
+.ef-skin{position:absolute;inset:0;clip-path:ellipse(50% 50%);clip-path:path("M0 32Q22 0 52 0Q82 0 104 32Q82 64 52 64Q22 64 0 32Z");background:radial-gradient(ellipse at 42% 22%,#d98a50 0,#9c4f22 42%,#4a200b 95%)}
+.ef-band{position:absolute;top:0;bottom:0;width:7px;background:#eef2ee;opacity:.9}
+.ef-lace{position:absolute;left:34px;top:15px;width:36px;height:12px;background:linear-gradient(#fff,#fff) 0 50%/100% 3px no-repeat,repeating-linear-gradient(90deg,#fff 0 3px,transparent 3px 8.25px)}
+@media (max-width:380px){.ef-teams .ef-team>.ef-big{font-size:14px}.ef-teams .ef-badge{width:30px;height:30px;font-size:10px}.ef-teams .ef-team{gap:6px}.ef-name{font-size:54px;top:64px}.ef-ball{width:104px;right:4px;top:48px;scale:.76}}
+@keyframes ef-float{50%{transform:translateY(-7px) rotate(-26deg)}}
+@media (prefers-reduced-motion:reduce){.ef-ball{animation:none}}
 .ef-dim{color:#a9b7bf;font-size:13px}
 .ef-board{background:#1c2933;border-radius:14px;padding:14px 16px}
 .ef-pick{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid #31424e}
@@ -67,7 +97,12 @@ STYLE = """<style>
 .ef-game{background:#1c2933;border-radius:14px;padding:16px;overflow:hidden}
 .ef-teams{display:flex;justify-content:space-between;gap:14px;margin-top:6px}
 .ef-teams>div{flex:1 1 0;min-width:0}
-.ef-teams .ef-big{font-size:21px}
+.ef-teams .ef-big{font-size:18px}
+.ef-team{display:flex;align-items:center;gap:9px;min-width:0}
+.ef-team.ef-r{justify-content:flex-end}
+.ef-team>.ef-big{min-width:0;overflow-wrap:anywhere}
+.ef-badge{flex:none;width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:800 12px/1 "Avenir Next Condensed","Roboto Condensed","Arial Narrow",sans-serif;border:2px solid rgba(255,255,255,.55);box-shadow:inset 0 6px 7px rgba(255,255,255,.28),inset 0 -7px 8px rgba(0,0,0,.3),0 4px 0 rgba(0,0,0,.42),0 7px 8px rgba(0,0,0,.35)}
+.ef-bet .ef-badge{width:32px;height:32px;font-size:10px}
 .ef-pct{font-size:40px!important;margin-top:4px}
 .ef-r{text-align:right}
 .ef-stage{perspective:520px;height:138px;margin:2px 0 8px}
@@ -83,6 +118,18 @@ STYLE = """<style>
 .ef-price{font-size:24px!important;white-space:nowrap}
 .ef-qb{background:#ffd23f;color:#241c00;border-radius:10px;padding:10px 12px;margin-top:10px;font-size:14px}
 </style>"""
+
+HEADER = (
+    '<div class="ef ef-hero" role="heading" aria-level="1" aria-label="Football edge finder">'
+    '<div class="ef-beam" style="left:-22px;transform:rotate(-14deg)"></div>'
+    '<div class="ef-beam" style="right:-22px;transform:rotate(14deg)"></div>'
+    '<div class="ef-lamps" style="left:18px"></div><div class="ef-lamps" style="right:18px"></div>'
+    '<div class="ef-ground"><div class="ef-grass"></div></div>'
+    '<div class="ef-big ef-word ef-kicker">Football</div>'
+    '<div class="ef-big ef-word ef-name">Edge<br>Finder</div>'
+    '<div class="ef-ball"><div class="ef-skin"><div class="ef-band" style="left:17px"></div>'
+    '<div class="ef-band" style="right:17px"></div></div><div class="ef-lace"></div></div>'
+    '</div>')
 
 # ---------- the math ----------
 
@@ -233,6 +280,29 @@ def safe(text):
     return html.escape(str(text))
 
 
+def badge(team, color):
+    """A raised coin in the team's color. Our own design, not the team's logo."""
+    red, green, blue = (int(color[i:i + 2], 16) for i in (1, 3, 5))
+    ink = "#14181b" if red * .299 + green * .587 + blue * .114 > 135 else "#ffffff"
+    code = TEAM_CODES.get(team, team[:1].upper())
+    size = "" if team in TEAM_CODES else ";font-size:18px"
+    return (f'<div class="ef-badge" aria-hidden="true" '
+            f'style="background:{color};color:{ink}{size}">{safe(code)}</div>')
+
+
+def team_colors(game):
+    return (TEAM_COLORS.get(game["away_team"], AWAY_COLOR),
+            TEAM_COLORS.get(game["home_team"], HOME_COLOR))
+
+
+def side_badge(side, game):
+    """The badge for a bet, or nothing for Over and Under."""
+    for team, color in zip((game["away_team"], game["home_team"]), team_colors(game)):
+        if side == team:
+            return badge(team, color)
+    return ""
+
+
 def bet_name(bet, market_key):
     return safe(bet["side"] + show_point(bet["point"], market_key))
 
@@ -264,7 +334,7 @@ def field(game, bets, market_key):
         names, colors = ("Over", "Under"), (AWAY_COLOR, HOME_COLOR)
     else:
         names = (game["away_team"], game["home_team"])
-        colors = (TEAM_COLORS.get(names[0], AWAY_COLOR), TEAM_COLORS.get(names[1], HOME_COLOR))
+        colors = team_colors(game)
     left_pct = round(share * 100)
     halves = (f'<div style="width:{share:.1%};background:{colors[0]}"></div>'
               f'<div style="flex:1;background:{colors[1]}"></div>')
@@ -280,7 +350,7 @@ def field(game, bets, market_key):
         f'<div class="ef-front">{dark}</div></div></div>')
 
 
-def bet_row(bet, market_key):
+def bet_row(bet, game, market_key):
     needs = 1 / decimal_odds(bet["price"])
     if bet["fair"] is None:
         detail = "Not rated"
@@ -297,22 +367,25 @@ def bet_row(bet, market_key):
                   f'{show_point(top["point"], market_key)} ({top["price"]:+}) '
                   f'at {safe(top["book"])}</div>')
     good = is_flagged(bet)
-    badge = f'<span class="ef-edge">{bet["edge"]:+.1%} edge</span>' if good else ""
+    edge = f'<span class="ef-edge">{bet["edge"]:+.1%} edge</span>' if good else ""
     return (
         f'<div class="ef-bet{" ef-good" if good else ""}">'
-        f'<div class="ef-row"><div class="ef-big">{bet_name(bet, market_key)}</div>'
+        f'<div class="ef-row"><div class="ef-team">{side_badge(bet["side"], game)}'
+        f'<div class="ef-big">{bet_name(bet, market_key)}</div></div>'
         f'<div class="ef-big ef-price">{bet["price"]:+}</div></div>'
-        f'<div class="ef-row"><div>{safe(bet["book"])}</div>{badge}</div>'
+        f'<div class="ef-row"><div>{safe(bet["book"])}</div>{edge}</div>'
         f'<div class="ef-dim">{detail}</div>{better}</div>')
 
 
 def show_game(game, bets, market_key, hurt_qbs):
     when = f"{start_time(game).astimezone(MY_TIME):%a %b %d, %I:%M %p} Central"
-    rows = "".join(bet_row(b, market_key) for b in bets)
+    rows = "".join(bet_row(b, game, market_key) for b in bets)
     draw('<div class="ef ef-game">'
          f'<div class="ef-dim">{when}</div>'
-         f'<div class="ef-teams"><div class="ef-big">{safe(game["away_team"])}</div>'
-         f'<div class="ef-big ef-r">{safe(game["home_team"])}</div></div>'
+         f'<div class="ef-teams"><div class="ef-team">{side_badge(game["away_team"], game)}'
+         f'<div class="ef-big">{safe(game["away_team"])}</div></div>'
+         f'<div class="ef-team ef-r"><div class="ef-big">{safe(game["home_team"])}</div>'
+         f'{side_badge(game["home_team"], game)}</div></div>'
          + field(game, bets, market_key)
          + (rows or '<div class="ef-bet">No odds posted yet.</div>')
          + qb_box(game, hurt_qbs) + "</div>")
@@ -327,9 +400,10 @@ def show_board(rated, market_key):
     for bet, qb_news, game in picks[:3]:
         note = f'{safe(game["away_team"])} at {safe(game["home_team"])}, ' if market_key == "totals" else ""
         rows += (
-            f'<div class="ef-pick"><div><div class="ef-big">{bet_name(bet, market_key)} '
+            f'<div class="ef-pick"><div class="ef-team">{side_badge(bet["side"], game)}'
+            f'<div><div class="ef-big">{bet_name(bet, market_key)} '
             f'{bet["price"]:+}</div><div class="ef-dim">{note}{safe(bet["book"])}'
-            f'{", QB on injury report" if qb_news else ""}</div></div>'
+            f'{", QB on injury report" if qb_news else ""}</div></div></div>'
             f'<span class="ef-edge">{bet["edge"]:+.1%}</span></div>')
     if not rows:
         rows = '<div class="ef-pick">No good prices right now. Passing is fine.</div>'
@@ -342,7 +416,7 @@ def show_board(rated, market_key):
 def main():
     st.set_page_config(page_title="Football edge finder", page_icon="🏈")
     draw(STYLE)
-    draw('<div class="ef ef-big ef-title">Football edge finder</div>')
+    draw(HEADER)
 
     try:
         api_key = str(st.secrets["ODDS_API_KEY"]).strip()
