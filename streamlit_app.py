@@ -5,6 +5,8 @@ Covers moneylines, spreads and totals. For each bet it strips out the book's
 cut (the "vig") from Pinnacle's price to get the fair chance, then flags any
 other book that pays more than it should. Spreads and totals are only compared at the same number.
 
+NFL games also show a warning when a quarterback is on the injury report.
+
 The API key does NOT go in this file. It goes in the Streamlit app's
 Secrets box, on one line:  ODDS_API_KEY = "your key"
 """
@@ -14,7 +16,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import streamlit as st
@@ -27,6 +29,7 @@ BOOKS = ["pinnacle", "draftkings", "fanduel", "betmgm", "betrivers",
 # The book that sets the fair number: the first of these with a price on the game.
 SHARP_BOOKS = ["pinnacle", "lowvig", "betonlineag"]
 MIN_EDGE = 0.02        # flag a price when it beats fair value by 2% or more
+INJURY_URL = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/injuries"
 MY_TIME = ZoneInfo("America/Chicago")
 
 
@@ -124,8 +127,43 @@ def get_games(sport_key, market_key, _api_key):
         return json.load(response), left, datetime.now(timezone.utc)
 
 
+def parse_time(text):
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
 def start_time(game):
-    return datetime.fromisoformat(game["commence_time"].replace("Z", "+00:00"))
+    return parse_time(game["commence_time"])
+
+
+def find_hurt_qbs(feed, now):
+    """{team: [(name, status, date)]} for quarterbacks on the injury report."""
+    hurt = {}
+    for team in feed["injuries"]:
+        for entry in team.get("injuries", []):
+            player = entry.get("athlete", {})
+            status = entry.get("status", "")
+            if player.get("position", {}).get("abbreviation") != "QB":
+                continue
+            if not status or status.lower() == "active":
+                continue
+            updated = parse_time(entry["date"]) if entry.get("date") else None
+            # Weeks-old news is already old hat to the books, so skip it.
+            if updated and now - updated > timedelta(days=21):
+                continue
+            hurt.setdefault(team["displayName"], []).append(
+                (player.get("displayName", "A quarterback"), status, updated))
+    return hurt
+
+
+@st.cache_data(ttl=1800, show_spinner="Checking injuries...")
+def get_hurt_qbs():
+    """ESPN's free injury feed. It's unofficial, so it could change or stop."""
+    request = urllib.request.Request(INJURY_URL, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(request, timeout=15) as response:
+        feed = json.load(response)
+    if not feed["injuries"]:
+        raise ValueError("empty injury feed")
+    return find_hurt_qbs(feed, datetime.now(timezone.utc))
 
 
 # ---------- the page ----------
@@ -136,10 +174,22 @@ def show_point(point, market_key):
     return f" {point:g}" if market_key == "totals" else f" {point:+g}"
 
 
-def show_game(game, bets, market_key):
+def show_qb_news(game, hurt_qbs):
+    news = []
+    for team in (game["away_team"], game["home_team"]):
+        for name, status, updated in hurt_qbs.get(team, []):
+            when = f", updated {updated.astimezone(MY_TIME):%b %d}" if updated else ""
+            news.append(f"{name}, {team}: **{status}**{when}")
+    if news:
+        st.warning("QB watch: " + "; ".join(news) + ". Check if he's the starter. "
+                   "A green price here may just be old, from before the news.")
+
+
+def show_game(game, bets, market_key, hurt_qbs):
     with st.container(border=True):
         st.markdown(f"**{game['away_team']} at {game['home_team']}**")
         st.caption(f"{start_time(game).astimezone(MY_TIME):%a %b %d, %I:%M %p} Central")
+        show_qb_news(game, hurt_qbs)
         if not bets:
             st.write("No odds posted yet.")
         for bet in bets:
@@ -188,6 +238,16 @@ def main():
         st.error("Couldn't reach the odds service. Try again in a minute.")
         return
 
+    hurt_qbs = {}
+    injury_note = "QB injury news covers the NFL only. "
+    if sport == "NFL":
+        try:
+            hurt_qbs = get_hurt_qbs()
+            injury_note = "QB injury news from ESPN is loaded. "
+        except Exception:  # never let the injury feed take the odds down
+            st.warning("Couldn't load QB injury news, so check injuries yourself.")
+            injury_note = ""
+
     now = datetime.now(timezone.utc)
     upcoming = sorted((g for g in games if start_time(g) > now), key=start_time)
     shown = 0
@@ -197,7 +257,9 @@ def main():
         bets = rate_game(game, market_key)
         if only_edges and not any(is_flagged(b) for b in bets):
             continue
-        show_game(game, bets, market_key)
+        # This week's injury report only speaks to this week's games.
+        this_week = start_time(game) - now < timedelta(days=7)
+        show_game(game, bets, market_key, hurt_qbs if this_week else {})
         shown += 1
     if not shown:
         st.info("Nothing flagged right now. Passing is fine." if only_edges and upcoming
@@ -207,6 +269,7 @@ def main():
         f"Odds from {fetched.astimezone(MY_TIME):%I:%M %p} Central, refreshed at most hourly. "
         f"API requests left: {left or 'unknown'}. "
         f"Pinnacle has odds on {with_pinnacle} of {len(upcoming)} games. "
+        f"{injury_note}"
         "Green means the price beats the sharp book's fair number, not that the bet will win. "
         "Pinnacle's odds can lag, so a big edge may just be an old price. "
         "Check the price and the injury news before betting."
