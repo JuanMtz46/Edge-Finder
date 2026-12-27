@@ -43,7 +43,7 @@ SHARP_BOOKS = ["pinnacle", "lowvig", "betonlineag"]
 MIN_EDGE = 0.02        # flag a price when it beats fair value by 2% or more
 BIG_EDGE = 0.08        # this big usually means an old price, so say to check it
 LONG_SHOT = 0.20       # under this chance, a tiny gap makes the edge look huge
-ICONS = {"Football": "🏈", "Basketball": "🏀", "UFC": "🥊", "Soccer": "⚽", "Hockey": "🏒"}
+ICONS = {"Home": "🏠", "Football": "🏈", "Basketball": "🏀", "UFC": "🥊", "Soccer": "⚽", "Hockey": "🏒"}
 INJURY_URL = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/injuries"
 MY_TIME = ZoneInfo("America/Chicago")
 
@@ -143,24 +143,19 @@ radial-gradient(circle,#ffffff 0 1px,transparent 2.2px) 7px 17px/59px 37px;-webk
 .ef-lines.ef-ice{background:linear-gradient(rgba(255,255,255,.6),rgba(255,255,255,.6)) 34% 0/4px 100% no-repeat,linear-gradient(rgba(255,255,255,.6),rgba(255,255,255,.6)) 66% 0/4px 100% no-repeat,radial-gradient(circle at 50% 50%,transparent 0 33px,rgba(255,255,255,.6) 34px 36px,transparent 37px)}
 .ef-three .ef-pct{font-size:32px!important}
 .ef-mid-col{text-align:center}
-[data-testid="stRadio"],.st-key-sport,.st-key-sport>div{width:100%}
-[role="radiogroup"]{gap:8px}
-[role="radiogroup"]>label{margin:0;padding:9px 14px;border-radius:999px;background:#1c2933;border:1px solid #3a4d5a;cursor:pointer}
-[role="radiogroup"]>label:has(input:checked){background:#ffd23f;border-color:#ffd23f}
-.stApp [role="radiogroup"]>label:has(input:checked) p{color:#241c00;font-weight:700}
-[role="radiogroup"]>label:has(input:focus-visible){outline:3px solid #fff;outline-offset:2px}
-[role="radiogroup"]>label[data-baseweb="radio"]>div:first-child{display:none}
-.st-key-sport [role="radiogroup"]{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%}
-.st-key-sport [role="radiogroup"]>label{flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:10px 4px 9px;border-radius:14px;box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 5px 0 #0a1117}
-.st-key-sport [role="radiogroup"]>label:has(input:checked){box-shadow:inset 0 2px 0 rgba(255,255,255,.5),0 5px 0 #8f6a00}
-.st-key-sport [role="radiogroup"]>label::before{font-size:34px;line-height:1.15}
-.st-key-sport [role="radiogroup"]>label:nth-child(1)::before{content:"🏠"}
-.st-key-sport [role="radiogroup"]>label:nth-child(2)::before{content:"🏈"}
-.st-key-sport [role="radiogroup"]>label:nth-child(3)::before{content:"🏀"}
-.st-key-sport [role="radiogroup"]>label:nth-child(4)::before{content:"🥊"}
-.st-key-sport [role="radiogroup"]>label:nth-child(5)::before{content:"⚽"}
-.st-key-sport [role="radiogroup"]>label:nth-child(6)::before{content:"🏒"}
-.st-key-scan button{width:100%;min-height:52px;background:#35c977;border:0;border-radius:14px;box-shadow:0 5px 0 #1a7a45}
+.st-key-nav,.st-key-nav>[data-testid="stVerticalBlock"]{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:12px 10px!important;width:100%!important}
+.st-key-nav:has(>[data-testid="stVerticalBlock"]){display:block!important}
+.st-key-league,.st-key-bet,.st-key-league>[data-testid="stVerticalBlock"],.st-key-bet>[data-testid="stVerticalBlock"]{display:flex!important;flex-flow:row wrap!important;gap:8px!important;width:100%!important}
+.st-key-league:has(>[data-testid="stVerticalBlock"]),.st-key-bet:has(>[data-testid="stVerticalBlock"]){display:block!important}
+[class*="st-key-nav-"],[class*="st-key-nav-"] div,[class*="st-key-nav-"] button{width:100%!important;min-width:0!important}
+[class*="st-key-league-"],[class*="st-key-bet-"],[class*="st-key-league-"] div,[class*="st-key-bet-"] div{width:auto!important;flex:0 0 auto!important}
+[class*="st-key-nav-"] button{min-height:86px;padding:8px 4px;border-radius:14px;background:#1c2933;border:1px solid #3a4d5a;box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 5px 0 #0a1117}
+.stApp [class*="st-key-nav-"] button p{word-spacing:100vw;text-align:center;font-size:14px;line-height:1.45;color:#eef2ee;overflow:hidden}
+.stApp [class*="st-key-nav-"] button p::first-line{font-size:33px;line-height:1.25}
+[class*="st-key-league-"] button,[class*="st-key-bet-"] button{min-height:42px;padding:6px 15px;border-radius:999px;background:#1c2933;border:1px solid #3a4d5a}
+.stApp [class*="st-key-league-"] button p,.stApp [class*="st-key-bet-"] button p{font-size:14px;color:#eef2ee;white-space:nowrap}
+.st-key-scan,.st-key-scan div,.st-key-scan button{width:100%!important}
+.st-key-scan button{min-height:52px;background:#35c977;border:0;border-radius:14px;box-shadow:0 5px 0 #1a7a45}
 .stApp .st-key-scan button p{color:#06210f;font-weight:700;font-size:17px}
 .stApp .ef-edge.ef-check{background:#ffd23f;color:#241c00}
 .ef-warn{background:#413914}
@@ -382,6 +377,24 @@ def show_point(point, market_key):
     if point is None:
         return ""
     return f" {point:g}" if market_key == "totals" else f" {point:+g}"
+
+
+def choose(group, options, state_key):
+    """A row of buttons that remembers which one was tapped."""
+    def pick(option):
+        st.session_state[state_key] = option
+    with st.container(key=group):
+        for number, option in enumerate(options):
+            label = f"{ICONS[option]} {option}" if group == "nav" else option
+            st.button(label, key=f"{group}-{number}", on_click=pick, args=(option,))
+
+
+def light_up(group, options, chosen):
+    """Styling that turns the chosen button gold."""
+    button = f".st-key-{group}-{list(options).index(chosen)} button"
+    raised = "box-shadow:inset 0 2px 0 rgba(255,255,255,.5),0 5px 0 #8f6a00!important;" if group == "nav" else ""
+    return (f"{button}{{background:#ffd23f!important;border-color:#ffd23f!important;{raised}}}"
+            f".stApp {button} p{{color:#241c00!important;font-weight:700}}")
 
 
 def draw(markup):
@@ -658,8 +671,18 @@ def show_home(api_key):
 
 def main():
     st.set_page_config(page_title="Edge finder", page_icon="🎯")
-    draw(STYLE)
-    draw(header(st.session_state.get("sport", "Home")))
+    pages = list(ICONS)
+    sport = st.session_state.get("sport", "Home")
+    glow = light_up("nav", pages, sport)
+    if sport != "Home":
+        leagues = SPORTS[sport]
+        league = st.session_state.get(f"league {sport}", next(iter(leagues)))
+        # UFC has no spreads.
+        choices = [name for name in BETS if not (sport == "UFC" and name == "Spread")]
+        bet_type = st.session_state.get(f"bet {sport}", "Moneyline")
+        glow += light_up("league", leagues, league) + light_up("bet", choices, bet_type)
+    draw(STYLE.replace("</style>", glow + "</style>"))
+    draw(header(sport))
 
     try:
         api_key = str(st.secrets["ODDS_API_KEY"]).strip()
@@ -667,18 +690,14 @@ def main():
         st.error("No API key yet. Add ODDS_API_KEY in this app's Secrets.")
         return
 
-    sport = st.radio("Sport", ["Home", *SPORTS], horizontal=True, key="sport",
-                     label_visibility="collapsed")
+    choose("nav", pages, "sport")
     if sport == "Home":
         show_home(api_key)
         return
-    leagues = SPORTS[sport]
-    league = next(iter(leagues))
     if len(leagues) > 1:
-        league = st.radio("League", list(leagues), horizontal=True, key=f"league {sport}")
-    # UFC has no spreads.
-    choices = [name for name in BETS if not (sport == "UFC" and name == "Spread")]
-    market_key = BETS[st.radio("Bet type", choices, horizontal=True, key=f"bet {sport}")]
+        choose("league", leagues, f"league {sport}")
+    choose("bet", choices, f"bet {sport}")
+    market_key = BETS[bet_type]
     only_edges = st.toggle("Only show flagged games")
 
     try:
