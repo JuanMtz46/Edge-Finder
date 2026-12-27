@@ -41,6 +41,9 @@ BOOKS = ["pinnacle", "draftkings", "fanduel", "betmgm", "betrivers",
 # The book that sets the fair number: the first of these with a price on the game.
 SHARP_BOOKS = ["pinnacle", "lowvig", "betonlineag"]
 MIN_EDGE = 0.02        # flag a price when it beats fair value by 2% or more
+BIG_EDGE = 0.08        # this big usually means an old price, so say to check it
+LONG_SHOT = 0.20       # under this chance, a tiny gap makes the edge look huge
+ICONS = {"Football": "🏈", "Basketball": "🏀", "UFC": "🥊", "Soccer": "⚽", "Hockey": "🏒"}
 INJURY_URL = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/injuries"
 MY_TIME = ZoneInfo("America/Chicago")
 
@@ -140,6 +143,28 @@ radial-gradient(circle,#ffffff 0 1px,transparent 2.2px) 7px 17px/59px 37px;-webk
 .ef-lines.ef-ice{background:linear-gradient(rgba(255,255,255,.6),rgba(255,255,255,.6)) 34% 0/4px 100% no-repeat,linear-gradient(rgba(255,255,255,.6),rgba(255,255,255,.6)) 66% 0/4px 100% no-repeat,radial-gradient(circle at 50% 50%,transparent 0 33px,rgba(255,255,255,.6) 34px 36px,transparent 37px)}
 .ef-three .ef-pct{font-size:32px!important}
 .ef-mid-col{text-align:center}
+[data-testid="stRadio"],.st-key-sport,.st-key-sport>div{width:100%}
+[role="radiogroup"]{gap:8px}
+[role="radiogroup"]>label{margin:0;padding:9px 14px;border-radius:999px;background:#1c2933;border:1px solid #3a4d5a;cursor:pointer}
+[role="radiogroup"]>label:has(input:checked){background:#ffd23f;border-color:#ffd23f}
+.stApp [role="radiogroup"]>label:has(input:checked) p{color:#241c00;font-weight:700}
+[role="radiogroup"]>label:has(input:focus-visible){outline:3px solid #fff;outline-offset:2px}
+[role="radiogroup"]>label[data-baseweb="radio"]>div:first-child{display:none}
+.st-key-sport [role="radiogroup"]{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%}
+.st-key-sport [role="radiogroup"]>label{flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:10px 4px 9px;border-radius:14px;box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 5px 0 #0a1117}
+.st-key-sport [role="radiogroup"]>label:has(input:checked){box-shadow:inset 0 2px 0 rgba(255,255,255,.5),0 5px 0 #8f6a00}
+.st-key-sport [role="radiogroup"]>label::before{font-size:34px;line-height:1.15}
+.st-key-sport [role="radiogroup"]>label:nth-child(1)::before{content:"🏠"}
+.st-key-sport [role="radiogroup"]>label:nth-child(2)::before{content:"🏈"}
+.st-key-sport [role="radiogroup"]>label:nth-child(3)::before{content:"🏀"}
+.st-key-sport [role="radiogroup"]>label:nth-child(4)::before{content:"🥊"}
+.st-key-sport [role="radiogroup"]>label:nth-child(5)::before{content:"⚽"}
+.st-key-sport [role="radiogroup"]>label:nth-child(6)::before{content:"🏒"}
+.st-key-scan button{width:100%;min-height:52px;background:#35c977;border:0;border-radius:14px;box-shadow:0 5px 0 #1a7a45}
+.stApp .st-key-scan button p{color:#06210f;font-weight:700;font-size:17px}
+.stApp .ef-edge.ef-check{background:#ffd23f;color:#241c00}
+.ef-warn{background:#413914}
+.ef-icon{flex:none;width:38px;font-size:28px;line-height:1;text-align:center}
 @media (prefers-reduced-motion:reduce){.ef-ball{animation:none}}
 .ef-dim{color:#a9b7bf;font-size:13px}
 .ef-board{background:#1c2933;border-radius:14px;padding:14px 16px}
@@ -191,15 +216,16 @@ FLOOR_LINES = {"Basketball": " ef-mid", "Soccer": " ef-mid", "UFC": " ef-ring", 
 
 
 def header(sport):
+    title = "All sports" if sport == "Home" else sport
     return (
-        f'<div class="ef ef-hero" role="heading" aria-level="1" aria-label="{sport} edge finder">'
+        f'<div class="ef ef-hero" role="heading" aria-level="1" aria-label="{title} edge finder">'
         '<div class="ef-beam" style="left:-22px;transform:rotate(-14deg)"></div>'
         '<div class="ef-beam" style="right:-22px;transform:rotate(14deg)"></div>'
         '<div class="ef-lamps" style="left:18px"></div><div class="ef-lamps" style="right:18px"></div>'
         f'<div class="ef-ground"><div class="ef-grass s-{sport.lower()}"></div></div>'
-        f'<div class="ef-big ef-word ef-kicker">{sport}</div>'
+        f'<div class="ef-big ef-word ef-kicker">{title}</div>'
         '<div class="ef-big ef-word ef-name">Edge<br>Finder</div>'
-        f'{BALLS[sport]}</div>')
+        f'{BALLS.get(sport, BALLS["Football"])}</div>')
 
 
 # ---------- the math ----------
@@ -250,6 +276,15 @@ def find_sharp(offers):
 
 def is_flagged(bet):
     return bet["edge"] is not None and bet["edge"] >= MIN_EDGE
+
+
+def warning_for(bet):
+    """Why a flagged price needs a second look, or an empty string."""
+    if bet["fair"] < LONG_SHOT:
+        return "Long shot. The edge looks big because the chance is small."
+    if bet["edge"] >= BIG_EDGE:
+        return "Too big to trust yet. Check the live price first."
+    return ""
 
 
 def rate_game(game, market_key, sport):
@@ -466,9 +501,13 @@ def bet_row(bet, game, market_key, sport):
                   f'{show_point(top["point"], market_key)} ({top["price"]:+}) '
                   f'at {safe(top["book"])}</div>')
     good = is_flagged(bet)
-    edge = f'<span class="ef-edge">{bet["edge"]:+.1%} edge</span>' if good else ""
+    warning = warning_for(bet) if good else ""
+    edge = edge_tag(bet, " edge") if good else ""
+    if warning:
+        better = f'<div><b>{warning}</b></div>' + better
+    tone = " ef-warn" if warning else " ef-good" if good else ""
     return (
-        f'<div class="ef-bet{" ef-good" if good else ""}">'
+        f'<div class="ef-bet{tone}">'
         f'<div class="ef-row"><div class="ef-team">{side_badge(bet["side"], game, sport)}'
         f'<div class="ef-big">{bet_name(bet, market_key)}</div></div>'
         f'<div class="ef-big ef-price">{bet["price"]:+}</div></div>'
@@ -490,35 +529,137 @@ def show_game(game, bets, market_key, hurt_qbs, sport):
          + qb_box(game, hurt_qbs) + "</div>")
 
 
-def show_board(rated, market_key, sport):
-    """The three best flagged prices, biggest edge first."""
-    picks = [(b, qbs and any(qbs.get(t) for t in (g["away_team"], g["home_team"])), g)
-             for g, bets, qbs in rated for b in bets if is_flagged(b)]
-    picks.sort(key=lambda p: -p[0]["edge"])
-    rows = ""
-    for bet, qb_news, game in picks[:3]:
-        note = ""
-        if bet["side"] in ("Over", "Under", "Draw"):
-            word = "vs" if sport == "UFC" else "at"
-            note = f'{safe(game["away_team"])} {word} {safe(game["home_team"])}, '
-        rows += (
-            f'<div class="ef-pick"><div class="ef-team">{side_badge(bet["side"], game, sport)}'
-            f'<div><div class="ef-big">{bet_name(bet, market_key)} '
-            f'{bet["price"]:+}</div><div class="ef-dim">{note}{safe(bet["book"])}'
-            f'{", QB on injury report" if qb_news else ""}</div></div></div>'
-            f'<span class="ef-edge">{bet["edge"]:+.1%}</span></div>')
-    if not rows:
-        rows = '<div class="ef-pick">No good prices right now. Passing is fine.</div>'
-    count = f"{len(picks)} flagged" if picks else ""
+def edge_tag(bet, word=""):
+    look = "ef-edge ef-check" if warning_for(bet) else "ef-edge"
+    return f'<span class="{look}">{bet["edge"]:+.1%}{word}</span>'
+
+
+def find_picks(rated, sport):
+    """Every flagged price, as (bet, game, sport, whether a QB is hurt)."""
+    return [(bet, game, sport, any(qbs.get(t) for t in (game["away_team"], game["home_team"])))
+            for game, bets, qbs in rated for bet in bets if is_flagged(bet)]
+
+
+def pick_order(pick):
+    """Trustworthy edges first, then biggest first."""
+    return bool(warning_for(pick[0])), -pick[0]["edge"]
+
+
+def pick_row(pick, market_key, home=False):
+    bet, game, sport, qb_news = pick
+    note = ""
+    if home or bet["side"] in ("Over", "Under", "Draw"):
+        word = "vs" if sport == "UFC" else "at"
+        note = f'{safe(game["away_team"])} {word} {safe(game["home_team"])}<br>'
+    if home:
+        note += f"{start_time(game).astimezone(MY_TIME):%a %b %d, %I:%M %p}, "
+        mark = f'<div class="ef-icon" role="img" aria-label="{sport}">{ICONS[sport]}</div>'
+    else:
+        mark = side_badge(bet["side"], game, sport)
+    warning = warning_for(bet)
+    return (
+        f'<div class="ef-pick"><div class="ef-team">{mark}'
+        f'<div><div class="ef-big">{bet_name(bet, market_key)} '
+        f'{bet["price"]:+}</div><div class="ef-dim">{note}{safe(bet["book"])}'
+        f'{", QB on injury report" if qb_news else ""}'
+        f'{"<br>" + warning if warning else ""}</div></div></div>{edge_tag(bet)}</div>')
+
+
+def board(title, note, rows):
     draw('<div class="ef ef-board"><div class="ef-row" style="padding-bottom:10px">'
-         f'<div class="ef-big" style="font-size:22px">Best prices right now</div>'
-         f'<div class="ef-dim">{count}</div></div>{rows}</div>')
+         f'<div class="ef-big" style="font-size:22px">{title}</div>'
+         f'<div class="ef-dim">{note}</div></div>{rows}</div>')
+
+
+def show_board(rated, market_key, sport):
+    """The three best flagged prices for one league."""
+    picks = sorted(find_picks(rated, sport), key=pick_order)
+    rows = "".join(pick_row(p, market_key) for p in picks[:3])
+    board("Best prices right now", f"{len(picks)} flagged" if picks else "",
+          rows or '<div class="ef-pick">No good prices right now. Passing is fine.</div>')
+
+
+# ---------- the home page ----------
+
+@st.cache_resource
+def last_scan():
+    """The latest all-sports scan, kept so opening the page costs nothing."""
+    return {}
+
+
+def scan_all(api_key):
+    """Moneylines for each sport's main league. Uses up to one request each."""
+    found, missed, times, left = {}, [], [], None
+    for sport, leagues in SPORTS.items():
+        league, sport_key = next(iter(leagues.items()))
+        try:
+            games, left, fetched = get_games(sport_key, "h2h", api_key)
+            found[sport] = games
+            times.append(fetched)
+        except urllib.error.HTTPError as error:
+            if error.code == 401:
+                st.error("Key refused. Check it's right and has requests left.")
+                return
+            missed.append(league)
+        except OSError:
+            missed.append(league)
+    if not found:
+        st.error("Couldn't reach the odds service. Try again in a minute.")
+        return
+    try:
+        hurt_qbs = get_hurt_qbs()
+    except Exception:  # never let the injury feed take the odds down
+        hurt_qbs = {}
+        missed.append("QB injury news")
+    last_scan().update(found=found, missed=missed, time=min(times), left=left, qbs=hurt_qbs)
+
+
+def show_home(api_key):
+    if st.button("Scan all sports", key="scan"):
+        with st.spinner("Checking every sport..."):
+            scan_all(api_key)
+    leagues = ", ".join(next(iter(x)) for x in SPORTS.values())
+    st.caption(f"Checks moneylines for {leagues}. "
+               f"Each scan uses up to {len(SPORTS)} of your free requests.")
+    scan, now = last_scan(), datetime.now(timezone.utc)
+    if not scan:
+        board("Best edges, every sport", "", '<div class="ef-pick">Tap Scan all sports to start.</div>')
+        return
+    if now - scan["time"] > timedelta(hours=1):
+        board("Best edges, every sport", "", '<div class="ef-pick">The last scan is over an hour '
+              'old, so its prices may be gone. Tap Scan all sports.</div>')
+        return
+    picks = []
+    for sport, games in scan["found"].items():
+        rated = []
+        for game in games:
+            until = start_time(game) - now
+            if until > timedelta(0):
+                qbs = scan["qbs"] if sport == "Football" and until < timedelta(days=7) else {}
+                rated.append((game, rate_game(game, "h2h", sport), qbs))
+        picks += find_picks(rated, sport)
+    picks.sort(key=pick_order)
+    solid = [p for p in picks if not warning_for(p[0])]
+    shaky = [p for p in picks if warning_for(p[0])]
+    board("Best edges, every sport", f"{len(solid)} found",
+          "".join(pick_row(p, "h2h", home=True) for p in solid[:10])
+          or '<div class="ef-pick">No good prices right now. Passing is fine.</div>')
+    if shaky:
+        board("Double-check these", f"{len(shaky)} found",
+              "".join(pick_row(p, "h2h", home=True) for p in shaky[:5]))
+    if scan["missed"]:
+        st.warning("Couldn't load: " + ", ".join(scan["missed"]) + ".")
+    st.caption(
+        f"Scanned {scan['time'].astimezone(MY_TIME):%I:%M %p} Central. "
+        f"API requests left: {scan['left'] or 'unknown'}. "
+        "Green means the price beats the sharp book's fair number, not that the bet will win. "
+        "Yellow means check it first. Look at the live price and the injury news before betting.")
 
 
 def main():
     st.set_page_config(page_title="Edge finder", page_icon="🎯")
     draw(STYLE)
-    draw(header(st.session_state.get("sport", "Football")))
+    draw(header(st.session_state.get("sport", "Home")))
 
     try:
         api_key = str(st.secrets["ODDS_API_KEY"]).strip()
@@ -526,7 +667,11 @@ def main():
         st.error("No API key yet. Add ODDS_API_KEY in this app's Secrets.")
         return
 
-    sport = st.radio("Sport", list(SPORTS), horizontal=True, key="sport")
+    sport = st.radio("Sport", ["Home", *SPORTS], horizontal=True, key="sport",
+                     label_visibility="collapsed")
+    if sport == "Home":
+        show_home(api_key)
+        return
     leagues = SPORTS[sport]
     league = next(iter(leagues))
     if len(leagues) > 1:
